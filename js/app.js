@@ -3,7 +3,7 @@
   const St = window.Store;
   const SEED = window.SEED;
   const NEW_CARDS_PER_DAY = 10;
-  let state = St.load();
+  let state = St.defaultState();
   const ui = { dsa: { pattern: '', status: '', q: '', due: false, blind: false }, cardSession: null, cardDeck: '', jobStatus: '' };
 
   // ---------- helpers ----------
@@ -118,6 +118,28 @@
     return h + '</div><div class="muted small">Last ' + weeks + ' weeks · each square is a day (Mon at top)</div>';
   }
 
+  // ---------- analysis ----------
+  function focusCard() {
+    const weakPatterns = SEED.patterns.map(function (pt) {
+      let att = 0, solo = 0;
+      allProblems().forEach(function (p) { if (p.pattern !== pt.id) return; prob(p.id).attempts.forEach(function (a) { att++; if (a.outcome === 'solo' || a.outcome === 'easy') solo++; }); });
+      return { name: pt.name, att: att, rate: att ? solo / att : 1 };
+    }).filter(function (x) { return x.att > 0 && x.rate < 0.6; }).sort(function (a, b) { return a.rate - b.rate; }).slice(0, 3);
+    const weakTopics = Object.keys(TOPIC_INDEX).filter(function (id) { const t = topic(id); return t.status === 'revise' || (t.confidence && +t.confidence <= 2); }).slice(0, 6);
+    const pageOf = { lld: 'lld', hld: 'hld', cs: 'cs', books: 'books', adv: 'advanced' };
+    const nextSec = SECTIONS.filter(function (s) { return sectionProgress(s[0]).pct < 100 && !state.checklist['read-' + s[0]]; })[0];
+    let html = '';
+    if (weakPatterns.length) html += '<h3>Weak DSA patterns (solo-solve rate &lt; 60%)</h3><ul>' + weakPatterns.map(function (w) { return '<li><b>' + esc(w.name) + '</b> — ' + Math.round(w.rate * 100) + '% solo over ' + w.att + ' attempts. Re-learn the pattern, then retry due problems.</li>'; }).join('') + '</ul>';
+    if (weakTopics.length) html += '<h3>Topics needing work</h3><ul>' + weakTopics.map(function (id) { const it = TOPIC_INDEX[id], t = topic(id); return '<li><a href="#/' + pageOf[it.area] + '">' + esc(it.item.title) + '</a> <span class="muted small">· ' + (t.status === 'revise' ? 'needs revision' : 'confidence ' + t.confidence + '/5') + '</span></li>'; }).join('') + '</ul>';
+    if (!html) html = '<p class="muted">Not enough data yet. Log DSA attempts and rate topic confidence (1–5) to see your weak spots here.</p>';
+    if (nextSec) html += '<p>📍 <b>Next in the guide:</b> <a href="#/' + nextSec[0] + '">Section ' + nextSec[1] + ' · ' + esc(nextSec[2]) + '</a></p>';
+    return '<section class="card"><div class="card-head"><h2>🎯 Focus areas</h2></div>' + html + '</section>';
+  }
+  function guideProgressCard() {
+    return '<section class="card"><div class="card-head"><h2>📖 Guide progress</h2><a href="#/guide" class="small">Contents →</a></div><div class="hbars">' +
+      SECTIONS.map(function (s) { const p = sectionProgress(s[0]); return '<a class="hbar" href="#/' + s[0] + '" title="' + esc(p.label) + '"><span class="hbar-l">' + s[1] + ' · ' + esc(s[2]) + '</span>' + bar(p.pct) + '<span class="hbar-v">' + p.pct + '%</span></a>'; }).join('') + '</div></section>';
+  }
+
   // ---------- views ----------
   const VIEWS = {};
 
@@ -167,13 +189,14 @@
       '<section class="card"><div class="card-head"><h2>Study hours (last 10 weeks)</h2><a href="#/log" class="small">Log →</a></div>' + barChart(weeklySeries(10), +s.weeklyGoal) + '</section>' +
       '<section class="card"><div class="card-head"><h2>Activity</h2></div>' + heatmap(20) + '</section>' +
       '</div>' +
+      '<div class="grid2">' + focusCard() + guideProgressCard() + '</div>' +
       '<section class="card"><div class="card-head"><h2>Final readiness checklist</h2><span class="muted small">' + readyDone + ' / ' + SEED.readiness.length + '</span></div>' + bar(pct(readyDone, SEED.readiness.length)) +
       '<ul class="tasks">' + SEED.readiness.map(function (t, i) { return '<li><label><input type="checkbox" data-change="check" data-id="ready-' + i + '"' + (state.checklist['ready-' + i] ? ' checked' : '') + '> <span>' + esc(t) + '</span></label></li>'; }).join('') + '</ul></section>';
   };
 
   VIEWS.roadmap = function () {
     const p = plan(), tot = roadmapTotals();
-    return '<div class="page-head"><div><h1>24-week roadmap</h1><div class="muted">Pace: ' + state.settings.planWeeks + ' calendar weeks (change in Settings). DSA continues every week — after Week 7 keep 3–5 problems/retries weekly.</div></div></div>' +
+    return pageHead('roadmap') + introBlock('roadmap') + '<div class="muted tracker-intro">Your pace: ' + state.settings.planWeeks + ' calendar weeks (change in <a href="#/settings">Settings</a>). Each roadmap week shows its calendar dates.</div>' +
       '<section class="card">' + bar(pct(tot.done, tot.total)) + '<div class="muted small">' + tot.done + ' / ' + tot.total + ' tasks complete</div></section>' +
       SEED.roadmap.map(function (r) {
         const wp = weekProg(r.w), done = weekDoneCount(r.w), d = roadmapWeekDates(r.w), current = !p.notStarted && !p.finished && r.w === p.roadmapWeek;
@@ -202,7 +225,8 @@
     const solo = allProblems().reduce(function (a, p) { return a + prob(p.id).attempts.filter(function (x) { return x.outcome === 'solo' || x.outcome === 'easy'; }).length; }, 0);
     const blindAll = allProblems().filter(function (p) { return p.blind; });
     const blindSolved = blindAll.filter(function (p) { return isSolved(p.id); }).length;
-    return '<div class="page-head"><div><h1>DSA tracker</h1><div class="muted">Log every attempt. Retries are scheduled automatically (saw solution → 1d, hints → 3d, solo → 3/7/16/35/70d). 3 solo solves in a row = mastered.</div></div><div class="head-actions"><a class="btn ghost" href="tools/leetcode_tracker.html" target="_blank" rel="noopener">📋 LeetCode Tracker (Blind 75+)</a><button class="btn" data-action="add-problem">+ Add problem</button></div></div>' +
+    return pageHead('dsa', '<a class="btn ghost" href="tools/leetcode_tracker.html" target="_blank" rel="noopener">📋 LeetCode Tracker (Blind 75+)</a><button class="btn" data-action="add-problem">+ Add problem</button>') + introBlock('dsa') +
+      '<div class="muted tracker-intro">Log every attempt. Retries are scheduled automatically (saw solution → 1d, hints → 3d, solo → 3/7/16/35/70d). 3 solo solves in a row = mastered.</div>' +
       '<div class="callout"><b>Blind 75 + Patterns list:</b> ' + blindAll.length + ' problems from your <a href="tools/leetcode_tracker.html" target="_blank" rel="noopener">LeetCode Tracker</a> are tagged <span class="tag-blind">Blind 75+</span> below. Use the filter to work through them here, or use the standalone tracker (it keeps its own progress and CSV export). Count a problem as interview-ready only when you can recognize the pattern, derive the approach, explain correctness and complexity, implement cleanly and handle edge cases.</div>' +
       '<div class="kpis small-kpis"><div class="kpi"><div class="kpi-l">Blind 75+ solved</div><div class="kpi-v">' + blindSolved + ' / ' + blindAll.length + '</div>' + bar(pct(blindSolved, blindAll.length)) + '</div><div class="kpi"><div class="kpi-l">Attempts</div><div class="kpi-v">' + totalAttempts + '</div></div><div class="kpi"><div class="kpi-l">Solo solve rate</div><div class="kpi-v">' + pct(solo, totalAttempts) + '%</div></div><div class="kpi"><div class="kpi-l">Solved in C++</div><div class="kpi-v">' + cppCount + '</div></div><div class="kpi"><div class="kpi-l">Due for retry</div><div class="kpi-v">' + problemsDue().length + '</div></div></div>' +
       '<section class="card"><h2>Patterns</h2><div class="patterns">' + SEED.patterns.map(function (pt) {
@@ -263,23 +287,10 @@
     const done = all.filter(function (i) { return topic(i.id).status === 'done'; }).length;
     const confs = all.map(function (i) { return +topic(i.id).confidence || 0; }).filter(Boolean);
     const avgConf = confs.length ? (confs.reduce(function (a, b) { return a + b; }, 0) / confs.length).toFixed(1) : '—';
-    const t = St.today();
-    return '<div class="page-head"><div><h1>' + esc(area.title) + '</h1><div class="muted">' + esc(area.intro) + '</div></div></div>' +
+    return pageHead(key) + introBlock(key) + '<div class="muted tracker-intro">' + esc(area.intro) + '</div>' +
       '<div class="kpis small-kpis"><div class="kpi"><div class="kpi-l">Done</div><div class="kpi-v">' + done + ' / ' + all.length + '</div>' + bar(pct(done, all.length)) + '</div><div class="kpi"><div class="kpi-l">Avg confidence</div><div class="kpi-v">' + avgConf + '</div><div class="kpi-s">1 = shaky · 5 = can teach it</div></div>' +
       (area.rubric ? '<div class="kpi"><div class="kpi-l">Case studies scored</div><div class="kpi-v">' + caseCount(key) + '</div></div>' : '') + '</div>' +
-      area.sections.map(function (s) {
-        return '<section class="card"><h2>' + esc(s.title) + '</h2><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Topic</th><th>Status</th><th>Confidence</th><th>Revise on</th>' + (s.items[0].kind === 'case' ? '<th>Best score</th>' : '') + '<th></th></tr></thead><tbody>' +
-          s.items.map(function (it) {
-            const x = topic(it.id), isCase = it.kind === 'case';
-            const best = isCase && x.attempts && x.attempts.length ? Math.max.apply(null, x.attempts.map(avgScore)).toFixed(1) + ' (' + x.attempts.length + '×)' : '—';
-            return '<tr class="st-' + esc(x.status) + '"><td><b>' + esc(it.title) + '</b><div class="muted small">' + esc(it.detail) + '</div>' + (x.notes ? '<div class="small note-flag">📝 has notes</div>' : '') + '</td>' +
-              '<td><select data-change="topic-status" data-id="' + it.id + '">' + opts([['todo', 'Not started'], ['learning', 'Learning'], ['done', 'Done'], ['revise', 'Needs revision']], x.status) + '</select></td>' +
-              '<td><select data-change="topic-conf" data-id="' + it.id + '"><option value="">–</option>' + opts([1, 2, 3, 4, 5], x.confidence) + '</select></td>' +
-              '<td class="small' + (x.nextReview && x.nextReview <= t ? ' due' : '') + '">' + fmtDate(x.nextReview) + '</td>' +
-              (isCase ? '<td class="small">' + best + '</td>' : '') +
-              '<td class="actions">' + (isCase ? '<button class="btn sm" data-action="topic-score" data-id="' + it.id + '">Score attempt</button>' : '') + '<button class="btn sm ghost" data-action="topic-notes" data-id="' + it.id + '">Notes</button></td></tr>';
-          }).join('') + '</tbody></table></div></section>';
-      }).join('');
+      area.sections.map(function (s, i) { return '<section class="card">' + topicTable(key, i) + '</section>'; }).join('');
   }
   VIEWS.lld = function () { return topicPage('lld'); };
   VIEWS.hld = function () { return topicPage('hld'); };
@@ -306,15 +317,15 @@
       return '<div class="kpi"><div class="kpi-l">' + t + '</div><div class="kpi-v">' + m.length + '</div><div class="kpi-s">avg score ' + avg + ' / 5</div></div>';
     }).join('');
     const list = state.mocks.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; });
-    return '<div class="page-head"><div><h1>Mock interviews</h1><div class="muted">Cadence: from Week 5 one timed coding mock/week · from Week 10 one LLD or HLD mock/week · from Week 15 realistic full loops.</div></div><div class="head-actions"><button class="btn" data-action="add-mock">+ Log mock</button></div></div>' +
+    return pageHead('mocks', '<button class="btn" data-action="add-mock">+ Log mock</button>') + introBlock('mocks') +
       '<div class="kpis small-kpis">' + byType + '</div>' +
-      '<section class="card"><h2>History</h2>' + (list.length ? '<table class="tbl"><thead><tr><th>Date</th><th>Type</th><th>Topic / problem</th><th>Score</th><th>Went well</th><th>Improve</th><th></th></tr></thead><tbody>' + list.map(function (m) { return '<tr><td class="nowrap">' + fmtDate(m.date) + '</td><td>' + esc(m.type) + '<div class="muted small">' + esc(m.platform) + '</div></td><td>' + esc(m.topic) + '</td><td><b>' + esc(m.score) + '</b>/5</td><td class="small">' + esc(m.well) + '</td><td class="small">' + esc(m.improve) + '</td><td class="actions"><button class="btn sm ghost" data-action="edit-mock" data-id="' + m.id + '">Edit</button><button class="btn sm ghost" data-action="del-mock" data-id="' + m.id + '">Delete</button></td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">No mocks logged yet. Pramp and interviewing.io are linked in the Guide.</p>') + '</section>';
+      '<section class="card"><h2>History</h2>' + (list.length ? '<table class="tbl"><thead><tr><th>Date</th><th>Type</th><th>Topic / problem</th><th>Score</th><th>Went well</th><th>Improve</th><th></th></tr></thead><tbody>' + list.map(function (m) { return '<tr><td class="nowrap">' + fmtDate(m.date) + '</td><td>' + esc(m.type) + '<div class="muted small">' + esc(m.platform) + '</div></td><td>' + esc(m.topic) + '</td><td><b>' + esc(m.score) + '</b>/5</td><td class="small">' + esc(m.well) + '</td><td class="small">' + esc(m.improve) + '</td><td class="actions"><button class="btn sm ghost" data-action="edit-mock" data-id="' + m.id + '">Edit</button><button class="btn sm ghost" data-action="del-mock" data-id="' + m.id + '">Delete</button></td></tr>'; }).join('') + '</tbody></table>' : '<p class="muted">No mocks logged yet.</p>') + '</section>';
   };
 
   VIEWS.stories = function () {
     const covered = {};
     state.stories.forEach(function (s) { covered[s.theme] = (covered[s.theme] || 0) + 1; });
-    return '<div class="page-head"><div><h1>STAR stories</h1><div class="muted">8–10 stories. Situation/Task short; Action is most of the answer; Result with truthful evidence. Do not disclose employer-confidential details.</div></div><div class="head-actions"><button class="btn" data-action="add-story">+ New story</button></div></div>' +
+    return pageHead('stories', '<button class="btn" data-action="add-story">+ New story</button>') + introBlock('stories') + '<div class="muted tracker-intro">Do not disclose employer-confidential details.</div>' +
       '<section class="card"><h2>Theme coverage</h2><div class="chips">' + SEED.storyThemes.map(function (t) { return '<span class="chip' + (covered[t] ? ' ok' : '') + '">' + (covered[t] ? '✓ ' : '○ ') + esc(t) + (covered[t] > 1 ? ' ×' + covered[t] : '') + '</span>'; }).join('') + '</div></section>' +
       '<div class="stories">' + (state.stories.length ? state.stories.map(function (s) {
         return '<section class="card story"><div class="card-head"><h2>' + esc(s.title) + '</h2><span class="pill">' + esc(s.theme) + '</span></div>' +
@@ -331,49 +342,153 @@
     state.jobs.forEach(function (j) { counts[j.status] = (counts[j.status] || 0) + 1; });
     const t = St.today();
     const list = state.jobs.filter(function (j) { return !ui.jobStatus || j.status === ui.jobStatus; }).sort(function (a, b) { return (a.dateApplied || a.created || '') < (b.dateApplied || b.created || '') ? 1 : -1; });
-    return '<div class="page-head"><div><h1>Job applications</h1><div class="muted">Track every application with the exact resume version. Score requirements 0–2 against real evidence before tailoring. Final approval and sensitive answers always stay with you.</div></div><div class="head-actions"><button class="btn" data-action="add-job">+ Add application</button></div></div>' +
+    return pageHead('jobs', '<button class="btn" data-action="add-job">+ Add application</button>') + introBlock('jobs') +
       '<section class="card"><div class="chips"><button class="chip' + (!ui.jobStatus ? ' ok' : '') + '" data-action="job-filter" data-id="">All ' + state.jobs.length + '</button>' + SEED.jobStatuses.map(function (s) { return '<button class="chip' + (ui.jobStatus === s ? ' ok' : '') + '" data-action="job-filter" data-id="' + esc(s) + '">' + esc(s) + ' ' + (counts[s] || 0) + '</button>'; }).join('') + '</div></section>' +
       '<section class="card">' + (list.length ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Company / role</th><th>Status</th><th>Applied</th><th>Match</th><th>Checklist</th><th>Follow-up</th><th></th></tr></thead><tbody>' + list.map(function (j) {
-        const m = jobMatch(j), ck = (j.checklist || []).length;
-        return '<tr><td><b>' + esc(j.company) + '</b> · ' + link(j.url, j.title || 'role') + '<div class="muted small">' + esc([j.level, j.location].filter(Boolean).join(' · ')) + '</div></td><td><span class="status">' + esc(j.status) + '</span></td><td class="small">' + fmtDate(j.dateApplied) + '</td><td>' + (m === null ? '—' : m + '%') + '</td><td class="small">' + ck + '/' + SEED.applicationChecklist.length + '</td><td class="small' + (j.followUp && j.followUp <= t ? ' due' : '') + '">' + fmtDate(j.followUp) + '</td><td class="actions"><button class="btn sm" data-action="edit-job" data-id="' + j.id + '">Open</button><button class="btn sm ghost" data-action="del-job" data-id="' + j.id + '">Delete</button></td></tr>';
+        const m = jobMatch(j), ck = (j.checklist || []).length + (j.ats || []).length;
+        return '<tr><td><b>' + esc(j.company) + '</b> · ' + link(j.url, j.title || 'role') + '<div class="muted small">' + esc([j.level, j.location].filter(Boolean).join(' · ')) + '</div></td><td><span class="status">' + esc(j.status) + '</span></td><td class="small">' + fmtDate(j.dateApplied) + '</td><td>' + (m === null ? '—' : m + '%') + '</td><td class="small">' + ck + '/' + (SEED.applicationChecklist.length + SEED.atsChecklist.length) + '</td><td class="small' + (j.followUp && j.followUp <= t ? ' due' : '') + '">' + fmtDate(j.followUp) + '</td><td class="actions"><button class="btn sm" data-action="edit-job" data-id="' + j.id + '">Open</button><button class="btn sm ghost" data-action="del-job" data-id="' + j.id + '">Delete</button></td></tr>';
       }).join('') + '</tbody></table></div>' : '<p class="muted">No applications yet.</p>') + '</section>';
   };
 
-  VIEWS.guide = function () {
-    const s = function (title, body) { return '<section class="card guide"><h2>' + title + '</h2>' + body + '</section>'; };
-    return '<div class="page-head"><div><h1>Guide</h1><div class="muted">Condensed from your <a href="docs/Final_US_SDE_Interview_and_Job_Switch_Guide_With_DSA_Tracker.pdf" target="_blank">US SDE Interview &amp; Job-Switch Guide + DSA Tracker (PDF)</a>, the <a href="tools/leetcode_tracker.html" target="_blank">LeetCode Tracker</a> and <a href="../IDEAS%20AND%20LEARNING%20DOCS/SWE_Backend_Interview_Roadmap.md" target="_blank">SWE_Backend_Interview_Roadmap.md</a>.</div></div></div>' +
-      '<div class="callout"><b>The learning loop:</b> Learn → explain → implement → apply → interview. A video is not complete when watched. It is complete when you can explain the idea without notes, implement a small example, connect it to a real system and answer follow-up questions.</div>' +
-      s('Priority order', '<table class="tbl compact"><tbody>' + [['1 — Highest', 'DSA and coding', 'Solve and explain common medium problems, test edge cases, analyze complexity.'], ['2', 'HLD / system design', 'Clarify requirements, design APIs/data/services, reason about scale, failures and trade-offs.'], ['3', 'LLD / OOP', 'Model classes and interfaces, apply SOLID/patterns appropriately, discuss tests and concurrency.'], ['4', 'CS fundamentals / databases', 'Explain OS, networking, SQL, transactions, indexing and concurrency.'], ['5', 'Projects / behavioral', 'Show ownership, debugging, reliability, collaboration and measurable impact.'], ['6 — conditional', 'Java / Spring Boot / cloud extras', 'Invest when target job descriptions justify it.']].map(function (r) { return '<tr><td class="nowrap"><b>' + r[0] + '</b></td><td>' + r[1] + '</td><td class="muted">' + r[2] + '</td></tr>'; }).join('') + '</tbody></table>') +
-      '<div class="grid2">' +
-      s('Coding: every problem', '<ol><li>Clarify constraints and edge cases; restate the problem.</li><li>Explain brute force, then optimize and justify the data structure.</li><li>Write readable code, dry-run examples, test boundaries.</li><li>State time/space complexity.</li><li>Log the pattern, the mistake, the insight and a retry date.</li></ol><p class="muted small">Stuck &gt; 25 min? Read the solution, then re-solve from scratch on the scheduled retry.</p>') +
-      s('Python + C++ strategy', '<ul><li><b>Python first</b> for most interviews: dict, set, list, tuple, heapq, deque, sorting, recursion, generators, testing.</li><li><b>C++ second:</b> STL, references, pointers, const correctness, RAII. Prioritize for systems/performance/embedded/GPU roles.</li><li>Do not switch languages every problem — reimplement selected problems in C++ periodically.</li></ul><p><b>Spring Boot?</b> Not immediately. Review 25–40 target US job descriptions; add a 3–5 week Java/Spring track only if it appears consistently.</p>') +
-      s('LLD process', '<ol><li>Clarify scope (what is out of scope?)</li><li>Identify entities and responsibilities</li><li>Define interfaces / class diagram</li><li>Walk through key flows in runnable code</li><li>Cover errors, persistence, concurrency and tests</li></ol>') +
-      s('45-minute HLD structure', '<ul><li><b>0–5:</b> clarify functional + non-functional requirements</li><li><b>5–10:</b> estimate scale, APIs, data model</li><li><b>10–20:</b> architecture + request/data flow</li><li><b>20–35:</b> deep dive into the hardest component</li><li><b>35–45:</b> failures, monitoring, bottlenecks, trade-offs, evolution</li></ul><p class="muted small">Always say: "I chose X over Y because Z; the cost is W."</p>') +
-      s('Reading method', '<p>Before a chapter: write 2–3 questions. While reading: note concepts and diagrams. After: 5–10 sentence summary + connect it to one real system. For architecture decisions record option chosen, alternatives, benefits, costs and failure implications.</p>') +
-      s('STAR structure', '<ul><li><b>Situation/Task:</b> short context, what was at stake.</li><li><b>Action:</b> most of the answer — your decisions, steps, collaboration.</li><li><b>Result:</b> outcome, evidence, learning. Truthful metrics only.</li></ul>') +
-      '</div>' +
-      s('Weekly cadence', '<p>' + [1, 2, 3, 4, 5, 6, 0].map(function (d) { return '<b>' + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d] + ':</b> ' + esc(SEED.cadence[d]); }).join(' · ') + '</p><p class="muted small">12–15 h/week → 24 weeks. 8–10 h/week → extend to 30–32 weeks rather than skipping review, mocks or implementation.</p>') +
-      s('DSA addendum: LeetCode Blind 75 + Patterns Tracker', '<p>The <a href="tools/leetcode_tracker.html" target="_blank" rel="noopener">LeetCode Tracker</a> lists 89 entries across 15 topics (22 Easy / 58 Medium / 9 Hard; Top K Frequent appears twice). Its problems are tagged <span class="tag-blind">Blind 75+</span> on the <a href="#/dsa">DSA page</a>.</p>' +
-        '<div class="grid2"><div><h3>Solving routine</h3><ol><li><b>Learn the pattern:</b> when it applies, its invariant, typical complexity.</li><li><b>Attempt independently:</b> state brute force first, then improve.</li><li><b>Explain aloud:</b> approach, correctness, edge cases, complexity.</li><li><b>Implement in Python;</b> re-solve selected problems in C++.</li><li><b>Review</b> after 3 and 7 days from a blank editor.</li><li><b>Track weak patterns:</b> mark for review instead of counting as mastered.</li></ol></div>' +
-        '<div><h3>Fit with the 24-week plan</h3><ul><li><b>Weeks 1–6:</b> Arrays &amp; Hashing, Two Pointers, Sliding Window, Stack, Binary Search, Linked List</li><li><b>Weeks 7–12:</b> Trees, Tries, Heap, Backtracking, Graphs</li><li><b>Weeks 13–18:</b> DP, Intervals, Greedy &amp; Bit Manipulation, Matrix &amp; Prefix Sum</li><li><b>Weeks 19–24:</b> mixed timed practice, weak patterns, mocks</li></ul>' +
-        '<p class="muted small">The standalone tracker saves to its own browser storage. Use its Export CSV regularly.</p></div></div>') +
-      s('Portfolio project: data ingestion & monitoring service', '<table class="tbl compact"><tbody>' + [['API', 'Python + FastAPI', 'Ingestion endpoint, validation, pagination, health, API docs'], ['Database', 'PostgreSQL (TimescaleDB if justified)', 'Schema, migrations, indexes, retention, queries'], ['Async', 'Redis queue or Kafka', 'Worker, batching, retries, idempotency, DLQ'], ['Observability', 'Structured logs + Prometheus/Grafana', 'Metrics, dashboard, alerts'], ['Packaging', 'Docker Compose', 'Repeatable startup, documented config'], ['Quality', 'pytest + integration tests', 'Validation, duplicates, retries, failure paths']].map(function (r) { return '<tr><td><b>' + r[0] + '</b></td><td>' + r[1] + '</td><td class="muted">' + r[2] + '</td></tr>'; }).join('') + '</tbody></table><p class="muted small">Use a clean independent implementation — never employer-confidential code, data, diagrams or internal metrics.</p>') +
-      s('Company interview library', '<p class="muted small">Leveling is approximate (Amazon SDE II ≈ Google L4 ≈ Meta E4 ≈ Microsoft SWE II). Always read the exact JD and verify links.</p><div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Company</th><th>Level</th><th>Emphasis</th><th>Official</th></tr></thead><tbody>' + SEED.companies.map(function (c) { return '<tr><td><b>' + esc(c[0]) + '</b></td><td class="small">' + esc(c[1]) + '</td><td class="small">' + esc(c[2]) + '</td><td>' + link(c[3], 'Open') + '</td></tr>'; }).join('') + '</tbody></table></div>') +
-      s('Resume & ATS workflow (every application)', '<ol><li>Save the full JD + URL; note company, title, level, location, date.</li><li>Duplicate the master resume (never edit the master).</li><li>Score each major requirement 0/1/2 against real evidence.</li><li>Tailor in order: headline → skills → experience bullets → projects → extras.</li><li>Bullets: Action + what you built + approach/scale + verified result.</li><li>OpenResume parse check → Jobscan relevance → Resume Worded clarity.</li><li>Truthfulness audit: can you explain every bullet, tool and number?</li><li>Export, reopen, check links; save the exact submitted copy and update the tracker.</li></ol><p class="muted small">Privacy: review a checker\'s data retention before uploading your resume. Treat ATS tools as diagnostics, not gatekeepers.</p>') +
-      s('Prompts', SEED.prompts.map(function (p, i) { return '<div class="prompt"><div class="card-head"><b>' + esc(p.title) + '</b><button class="btn sm" data-action="copy-prompt" data-i="' + i + '">Copy</button></div><pre>' + esc(p.text) + '</pre></div>'; }).join('')) +
-      s('Resources', '<div class="res">' + ['DSA', 'Design', 'CS', 'Mocks', 'Job search'].map(function (g) { return '<div><h3>' + g + '</h3><ul>' + SEED.resources.filter(function (r) { return r[0] === g; }).map(function (r) { return '<li>' + link(r[2], r[1]) + '</li>'; }).join('') + '</ul></div>'; }).join('') + '</div>');
-  };
+  // ---------- guide sections (PDF order) ----------
+  const CONTENT = window.CONTENT;
+  const PDF = window.CONTENT_PDF;
+  const SECTIONS = [
+    ['guide', '0', 'How to use this guide', '📖'], ['resources', '1', 'Languages & resources', '🧰'], ['roadmap', '2', '24-week roadmap', '🗺️'],
+    ['dsa', '3', 'DSA curriculum', '🧩'], ['lld', '4', 'Low-Level Design', '🧱'], ['hld', '5', 'HLD & distributed systems', '🌐'],
+    ['books', '6', 'Book-reading plan', '📚'], ['cs', '7', 'CS fundamentals & backend', '💻'], ['project', '8', 'Practical project', '🛠️'],
+    ['companies', '9', 'Company interview library', '🏢'], ['stories', '10', 'Behavioral: STAR stories', '⭐'], ['mocks', '10', 'Mock interviews', '🎤'],
+    ['resume', '10', 'Resume & ATS check', '📄'], ['jobs', '10', 'Application tracker', '💼'], ['automation', '10', 'Automate job search', '🤖'],
+    ['routine', '11', 'Weekly routine & readiness', '✅'], ['advanced', 'A', 'Backend, Cloud & AI agents', '☁️']
+  ];
+  function sectionOf(key) { return SECTIONS.filter(function (s) { return s[0] === key; })[0]; }
 
+  function checklistHtml(id, title, list) {
+    const done = list.filter(function (_, i) { return state.checklist[id + '-' + i]; }).length;
+    return (title ? '<h3>' + title + ' <span class="muted small">' + done + ' / ' + list.length + '</span></h3>' : '') + bar(pct(done, list.length)) +
+      '<ul class="tasks">' + list.map(function (t, i) { return '<li><label><input type="checkbox" data-change="check" data-id="' + id + '-' + i + '"' + (state.checklist[id + '-' + i] ? ' checked' : '') + '> <span>' + t + '</span></label></li>'; }).join('') + '</ul>';
+  }
+
+  function topicTable(areaKey, sectionIdx) {
+    const s = SEED.areas[areaKey].sections[sectionIdx], t = St.today(), isCaseSec = s.items[0].kind === 'case';
+    return '<h3>' + esc(s.title) + '</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Topic</th><th>Status</th><th>Confidence</th><th>Revise on</th>' + (isCaseSec ? '<th>Best score</th>' : '') + '<th></th></tr></thead><tbody>' +
+      s.items.map(function (it) {
+        const x = topic(it.id), isCase = it.kind === 'case';
+        const best = isCase && x.attempts && x.attempts.length ? Math.max.apply(null, x.attempts.map(avgScore)).toFixed(1) + ' (' + x.attempts.length + '×)' : '—';
+        return '<tr class="st-' + esc(x.status) + '"><td><b>' + esc(it.title) + '</b><div class="muted small">' + esc(it.detail) + '</div>' + (x.notes ? '<div class="small note-flag">📝 has notes</div>' : '') + '</td>' +
+          '<td><select data-change="topic-status" data-id="' + it.id + '">' + opts([['todo', 'Not started'], ['learning', 'Learning'], ['done', 'Done'], ['revise', 'Needs revision']], x.status) + '</select></td>' +
+          '<td><select data-change="topic-conf" data-id="' + it.id + '"><option value="">–</option>' + opts([1, 2, 3, 4, 5], x.confidence) + '</select></td>' +
+          '<td class="small' + (x.nextReview && x.nextReview <= t ? ' due' : '') + '">' + fmtDate(x.nextReview) + '</td>' +
+          (isCaseSec ? '<td class="small">' + best + '</td>' : '') +
+          '<td class="actions">' + (isCase ? '<button class="btn sm" data-action="topic-score" data-id="' + it.id + '">Score attempt</button>' : '') + '<button class="btn sm ghost" data-action="topic-notes" data-id="' + it.id + '">Notes</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  function companiesHtml() {
+    const steps = SEED.companyChecklist;
+    return '<div class="tbl-wrap"><table class="tbl doc-tbl"><thead><tr><th>Company</th><th>Target level / title</th><th>Preparation emphasis</th><th>Official starting point</th><th>Your prep (4 steps)</th></tr></thead><tbody>' +
+      SEED.companies.map(function (c) {
+        const id = 'co-' + c[0].toLowerCase();
+        const done = steps.filter(function (_, i) { return state.checklist[id + '-' + i]; }).length;
+        return '<tr><td><b>' + esc(c[0]) + '</b></td><td class="small">' + esc(c[1]) + '</td><td class="small">' + esc(c[2]) + '</td><td>' + link(c[3], 'Official site / resource') + '</td>' +
+          '<td class="nowrap">' + steps.map(function (st, i) { return '<label class="stepbox" title="' + esc(st) + '"><input type="checkbox" data-change="check" data-id="' + id + '-' + i + '"' + (state.checklist[id + '-' + i] ? ' checked' : '') + '>' + (i + 1) + '</label>'; }).join('') + ' <span class="muted small">' + done + '/4</span></td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<h3>Company-specific study checklist (the 4 steps)</h3><ol>' + steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>';
+  }
+
+  function renderBlocks(blocks) {
+    return (blocks || []).map(function (b) {
+      switch (b.t) {
+        case 'h': return '<h2 class="doc-h">' + b.text + '</h2>';
+        case 'p': return '<p>' + b.html + '</p>';
+        case 'callout': return '<div class="callout' + (b.warn ? ' warn' : '') + '">' + b.html + '</div>';
+        case 'card': return '<h3>' + b.title + '</h3>' + b.html;
+        case 'list': case 'olist': {
+          const tag = b.t === 'olist' ? 'ol' : 'ul';
+          return (b.title ? '<h3>' + b.title + '</h3>' : '') + '<' + tag + '>' + b.items.map(function (i) { return '<li>' + i + '</li>'; }).join('') + '</' + tag + '>';
+        }
+        case 'table': return (b.title ? '<h3>' + b.title + '</h3>' : '') + '<div class="tbl-wrap"><table class="tbl doc-tbl"><thead><tr>' + b.head.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' +
+          b.rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+        case 'checklist': return checklistHtml(b.id, b.title, b.items);
+        case 'static-list': return '<h3>' + b.title + '</h3><ul class="boxlist">' + SEED[b.items].map(function (i) { return '<li>' + esc(i) + '</li>'; }).join('') + '</ul>';
+        case 'prompt': { const p = SEED.prompts[b.i]; return '<h3>' + b.title + '</h3><div class="prompt"><div class="card-head"><span class="muted small">Paste into ChatGPT with your resume + the full job description</span><button class="btn sm" data-action="copy-prompt" data-i="' + b.i + '">Copy</button></div><pre>' + esc(p.text) + '</pre></div>'; }
+        case 'companies': return companiesHtml();
+        case 'readiness': return checklistHtml('ready', 'Final readiness checklist', SEED.readiness.map(esc));
+        case 'topics': return topicTable('adv', b.section);
+        default: return '';
+      }
+    }).join('');
+  }
+
+  function pageHead(key, extra) {
+    const s = sectionOf(key), c = CONTENT[key];
+    return '<div class="page-head"><div><div class="sec-num">Section ' + s[1] + '</div><h1>' + esc(c ? c.title : s[2]) + '</h1></div><div class="head-actions">' + (extra || '') + '<a class="btn ghost" href="' + PDF + '" target="_blank" rel="noopener">📄 PDF guide</a></div></div>';
+  }
+  function introBlock(key) {
+    const c = CONTENT[key], s = sectionOf(key);
+    if (!c || !c.intro) return '';
+    return '<details class="card doc" open><summary>📖 Guide · Section ' + s[1] + ' — ' + esc(c.title) + '</summary>' + renderBlocks(c.intro) + '</details>';
+  }
+  function sectionNav(key) {
+    const i = SECTIONS.findIndex(function (s) { return s[0] === key; });
+    if (i < 0) return '';
+    const prev = SECTIONS[i - 1], next = SECTIONS[i + 1], rid = 'read-' + key;
+    return '<nav class="sec-nav">' + (prev ? '<a class="btn ghost" href="#/' + prev[0] + '">← ' + prev[1] + ' · ' + esc(prev[2]) + '</a>' : '<span></span>') +
+      '<label class="inline read-toggle"><input type="checkbox" data-change="check" data-id="' + rid + '"' + (state.checklist[rid] ? ' checked' : '') + '> I\'ve worked through this section</label>' +
+      (next ? '<a class="btn" href="#/' + next[0] + '">' + next[1] + ' · ' + esc(next[2]) + ' →</a>' : '<span></span>') + '</nav>';
+  }
+
+  function checklistCount(blocks) {
+    let d = 0, t = 0;
+    (blocks || []).forEach(function (b) {
+      if (b.t === 'checklist') { t += b.items.length; b.items.forEach(function (_, i) { if (state.checklist[b.id + '-' + i]) d++; }); }
+      if (b.t === 'readiness') { t += SEED.readiness.length; SEED.readiness.forEach(function (_, i) { if (state.checklist['ready-' + i]) d++; }); }
+      if (b.t === 'companies') { SEED.companies.forEach(function (c) { SEED.companyChecklist.forEach(function (_, i) { t++; if (state.checklist['co-' + c[0].toLowerCase() + '-' + i]) d++; }); }); }
+      if (b.t === 'topics') { SEED.areas.adv.sections[b.section].items.forEach(function (it) { t++; if (topic(it.id).status === 'done') d++; }); }
+    });
+    return { d: d, t: t };
+  }
+  function areaDone(key) { let d = 0, t = 0; SEED.areas[key].sections.forEach(function (s) { s.items.forEach(function (it) { t++; if (topic(it.id).status === 'done') d++; }); }); return { d: d, t: t }; }
+
+  // Progress per section for the contents grid and dashboard.
+  function sectionProgress(key) {
+    const read = state.checklist['read-' + key] ? 1 : 0;
+    let d = 0, t = 0, label = '';
+    if (key === 'roadmap') { const r = roadmapTotals(); d = r.done; t = r.total; label = d + ' / ' + t + ' tasks'; }
+    else if (key === 'dsa') { t = SEED.patterns.reduce(function (a, p) { return a + p.target; }, 0); d = Math.min(t, allProblems().filter(function (p) { return isSolved(p.id); }).length); label = d + ' / ' + t + ' solved'; }
+    else if (['lld', 'hld', 'cs', 'books'].indexOf(key) >= 0) { const a = areaDone(key); d = a.d; t = a.t; label = d + ' / ' + t + ' topics done'; }
+    else if (key === 'stories') { t = 8; d = Math.min(8, state.stories.length); label = state.stories.length + ' / 8–10 stories'; }
+    else if (key === 'mocks') { t = 10; d = Math.min(10, state.mocks.length); label = state.mocks.length + ' mocks logged'; }
+    else if (key === 'jobs') { const n = state.jobs.filter(function (j) { return j.status !== 'Shortlisted'; }).length; return { pct: read ? 100 : 0, label: n + ' applied · ' + state.jobs.length + ' tracked' }; }
+    else { const c = checklistCount(CONTENT[key] && CONTENT[key].blocks); d = c.d + read; t = c.t + 1; label = c.t ? c.d + ' / ' + c.t + ' checklist items' : (read ? 'Read' : 'Not read yet'); }
+    return { pct: pct(d, t), label: label };
+  }
+
+  function contentPage(key) {
+    const c = CONTENT[key];
+    let body = pageHead(key) + '<article class="card doc">' + renderBlocks(c.blocks) + '</article>';
+    if (key === 'guide') {
+      body += '<section class="card"><h2>Contents — follow the sections in order</h2><div class="contents">' + SECTIONS.map(function (s) {
+        const p = sectionProgress(s[0]);
+        return '<a class="content-card" href="#/' + s[0] + '"><div class="cc-top"><span class="cc-ic">' + s[3] + '</span><span class="sec-num">' + s[1] + '</span></div><div class="cc-title">' + esc(s[2]) + '</div>' + bar(p.pct) + '<div class="muted small">' + esc(p.label) + '</div></a>';
+      }).join('') + '</div></section>';
+    }
+    return body;
+  }
+  ['guide', 'resources', 'project', 'companies', 'resume', 'automation', 'routine', 'advanced'].forEach(function (k) { VIEWS[k] = function () { return contentPage(k); }; });
   VIEWS.settings = function () {
     const s = state.settings;
     return '<div class="page-head"><div><h1>Settings & data</h1></div></div>' +
+      '<section class="card"><h2>Account</h2>' + (currentUser
+        ? '<p>Signed in with Google as <b>' + esc(currentUser.email || currentUser.displayName) + '</b>. Your progress is saved to your account and syncs across devices. ' + (SYNC_LABEL[Auth.status()] || '') + '</p><button class="btn ghost" data-action="sign-out">Sign out</button>'
+        : '<p>Guest mode: progress is saved in this browser only.</p>' + (Auth.available() ? '<button class="btn google" data-action="sign-in">' + GOOGLE_ICON + ' Sign in with Google</button> <span class="muted small">Your guest progress can be copied into your account on first sign-in.</span>' : '<p class="muted small">' + esc(Auth.unavailableReason()) + '</p>')) + '</section>' +
       '<section class="card"><h2>Plan</h2><form data-form="settings" class="form-grid">' +
       '<label>Plan start date (Monday recommended)<input type="date" name="startDate" value="' + esc(s.startDate) + '" required></label>' +
       '<label>Pace<select name="planWeeks">' + opts([[24, '24 weeks (12–15 h/week)'], [28, '28 weeks (~10–12 h/week)'], [32, '32 weeks (8–10 h/week)'], [40, '40 weeks (~6 h/week)']], s.planWeeks) + '</select></label>' +
       '<label>Weekly hour goal<input type="number" name="weeklyGoal" min="1" max="60" value="' + esc(s.weeklyGoal) + '"></label>' +
       '<label>Theme<select name="theme">' + opts([['dark', 'Dark'], ['light', 'Light']], s.theme) + '</select></label>' +
       '<div class="full"><button class="btn" type="submit">Save settings</button></div></form></section>' +
-      '<section class="card"><h2>Backup</h2><p class="muted">Everything is stored in this browser (localStorage). Export regularly — saving the JSON into this OneDrive folder keeps it synced. Last backup: <b>' + (s.lastBackup ? fmtDate(s.lastBackup) : 'never') + '</b>.</p>' +
+      '<section class="card"><h2>Backup</h2><p class="muted">' + (currentUser ? 'Your progress is saved to your Google account automatically. A JSON export is still a good extra backup.' : 'Everything is stored in this browser (localStorage). Export regularly, or sign in with Google to sync automatically.') + ' Last backup: <b>' + (s.lastBackup ? fmtDate(s.lastBackup) : 'never') + '</b>.</p>' +
       '<div class="row"><button class="btn" data-action="export">⬇ Export JSON</button><button class="btn ghost" data-action="import">⬆ Import JSON</button><input type="file" id="importFile" accept="application/json,.json" hidden></div></section>' +
       '<section class="card danger"><h2>Reset</h2><p class="muted">Deletes all progress in this browser. Export first.</p><button class="btn bad" data-action="reset">Reset all data</button></section>';
   };
@@ -526,7 +641,8 @@
       field('Recruiter / contact / referral', input('contact', j.contact)) + field('Next follow-up', input('followUp', j.followUp, 'date')) +
       field('Requirement → evidence matrix (one per line: requirement | score 0–2 | evidence)', textarea('reqs', reqText, 6, 'Python backend services | 2 | Built FastAPI data services\nKafka | 1 | MQTT pub/sub; Kafka side project\nAWS | 0 | gap — prepare'), true) +
       field('Gaps to prepare', textarea('gaps', j.gaps, 2), true) + field('Interview notes', textarea('notes', j.notes, 3), true) +
-      '<div class="full"><b>Per-application checklist</b><ul class="tasks">' + SEED.applicationChecklist.map(function (c, i) { return '<li><label><input type="checkbox" name="chk" value="' + i + '"' + (ck.indexOf(i) >= 0 ? ' checked' : '') + '> ' + esc(c) + '</label></li>'; }).join('') + '</ul></div></div>',
+      '<div class="full"><b>Per-application checklist</b><ul class="tasks">' + SEED.applicationChecklist.map(function (c, i) { return '<li><label><input type="checkbox" name="chk" value="' + i + '"' + (ck.indexOf(i) >= 0 ? ' checked' : '') + '> ' + esc(c) + '</label></li>'; }).join('') + '</ul>' +
+      '<b>ATS pre-application check</b> <span class="muted small">(' + link('https://open-resume.com/', 'OpenResume') + ' · ' + link('https://www.jobscan.co/', 'Jobscan') + ' · ' + link('https://resumeworded.com/', 'Resume Worded') + ')</span><ul class="tasks">' + SEED.atsChecklist.map(function (c, i) { return '<li><label><input type="checkbox" name="ats" value="' + i + '"' + ((j.ats || []).indexOf(i) >= 0 ? ' checked' : '') + '> ' + esc(c) + '</label></li>'; }).join('') + '</ul></div></div>',
       function (fd) {
         const reqs = String(fd.get('reqs') || '').split('\n').map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
           const p = l.split('|').map(function (x) { return x.trim(); });
@@ -536,6 +652,7 @@
         ['company', 'title', 'level', 'location', 'url', 'status', 'dateApplied', 'resume', 'salary', 'contact', 'followUp', 'gaps', 'notes'].forEach(function (k) { rec[k] = fd.get(k); });
         rec.reqs = reqs;
         rec.checklist = fd.getAll('chk').map(Number);
+        rec.ats = fd.getAll('ats').map(Number);
         if (id) state.jobs = state.jobs.map(function (x) { return x.id === id ? rec : x; }); else state.jobs.push(rec);
         bump();
       });
@@ -632,8 +749,7 @@
           const data = JSON.parse(reader.result);
           if (!data || !data.settings) throw new Error('Not a tracker backup');
           if (!confirm('Replace current data with this backup?')) return;
-          localStorage.setItem('sdeTracker.v1', JSON.stringify(data));
-          state = St.load(); render(); toast('Backup imported');
+          state = St.normalize(data); save(); render(); toast('Backup imported');
         } catch (err) { alert('Import failed: ' + err.message); }
       };
       reader.readAsText(e.target.files[0]);
@@ -654,19 +770,105 @@
   });
 
   // ---------- shell ----------
-  const NAV = [['dashboard', '🏠', 'Dashboard'], ['roadmap', '🗺️', 'Roadmap'], ['dsa', '🧩', 'DSA'], ['review', '🔁', 'Revision'], ['lld', '🧱', 'LLD'], ['hld', '🌐', 'HLD'], ['cs', '💻', 'CS & Tech'], ['books', '📚', 'Books'], ['log', '⏱️', 'Study log'], ['mocks', '🎤', 'Mocks'], ['stories', '⭐', 'STAR stories'], ['jobs', '💼', 'Jobs'], ['guide', '📖', 'Guide'], ['settings', '⚙️', 'Settings']];
+  const NAV_GROUPS = [
+    ['Today', [['dashboard', '🏠', 'Dashboard'], ['review', '🔁', 'Revision'], ['log', '⏱️', 'Study log']]],
+    ['Guide · PDF order', SECTIONS.map(function (s) { return [s[0], s[3], s[2], s[1]]; })],
+    ['Account', [['settings', '⚙️', 'Settings & data']]]
+  ];
+  const MODE_KEY = 'sdeTracker.mode';
+  let currentUser = null;
 
   function route() { const r = (location.hash || '').replace(/^#\/?/, ''); return VIEWS[r] ? r : 'dashboard'; }
   function render() {
     const r = route();
     document.documentElement.setAttribute('data-theme', state.settings.theme);
     const due = totalDue();
-    document.getElementById('nav').innerHTML = NAV.map(function (n) { return '<a href="#/' + n[0] + '" class="' + (n[0] === r ? 'active' : '') + '"><span class="ic">' + n[1] + '</span>' + n[2] + (n[0] === 'review' && due ? '<span class="badge">' + due + '</span>' : '') + '</a>'; }).join('');
-    document.getElementById('main').innerHTML = VIEWS[r]();
-    const label = NAV.filter(function (n) { return n[0] === r; })[0];
-    document.title = (label ? label[2] + ' · ' : '') + 'SDE Prep Tracker';
+    document.getElementById('nav').innerHTML = NAV_GROUPS.map(function (g) {
+      return '<div class="nav-group">' + g[0] + '</div>' + g[1].map(function (n) {
+        return '<a href="#/' + n[0] + '" class="' + (n[0] === r ? 'active' : '') + '"><span class="ic">' + n[1] + '</span>' + (n[3] ? '<span class="nav-num">' + n[3] + '</span>' : '') + '<span class="nav-label">' + esc(n[2]) + '</span>' + (n[0] === 'review' && due ? '<span class="badge">' + due + '</span>' : '') + '</a>';
+      }).join('');
+    }).join('');
+    document.getElementById('main').innerHTML = VIEWS[r]() + sectionNav(r);
+    const sec = sectionOf(r);
+    document.title = (sec ? sec[2] : r.charAt(0).toUpperCase() + r.slice(1)) + ' · SDE Prep Tracker';
+    document.getElementById('timerCat').value = state.timer.category;
     document.body.classList.remove('nav-open');
+    renderUser();
   }
+
+  const SYNC_LABEL = { local: '', saving: '⏳ Saving…', synced: '☁️ Synced', error: '⚠️ Sync failed — will retry' };
+  function renderUser() {
+    const box = document.getElementById('userBox');
+    if (currentUser) {
+      const photo = safeUrl(currentUser.photoURL);
+      box.innerHTML = '<div class="user">' + (photo ? '<img src="' + esc(photo) + '" alt="" referrerpolicy="no-referrer">' : '<span class="avatar">' + esc((currentUser.displayName || currentUser.email || '?').charAt(0)) + '</span>') +
+        '<div class="user-info"><div class="user-name">' + esc(currentUser.displayName || 'Signed in') + '</div><div class="muted small">' + esc(currentUser.email || '') + '</div><div class="small sync">' + SYNC_LABEL[Auth.status()] + '</div></div></div>' +
+        '<button class="btn sm ghost" data-action="sign-out">Sign out</button>';
+    } else {
+      box.innerHTML = '<div class="muted small">👤 Guest — progress is saved in this browser only.</div>' + (Auth.available() ? '<button class="btn sm google" data-action="sign-in">' + GOOGLE_ICON + ' Sign in with Google</button>' : '');
+    }
+  }
+
+  const GOOGLE_ICON = '<svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+
+  function showGate(loadingMsg) {
+    const g = document.getElementById('gate');
+    g.hidden = false;
+    if (loadingMsg) { g.innerHTML = '<div class="gate-card"><div class="spinner"></div><p>' + esc(loadingMsg) + '</p></div>'; return; }
+    const reason = Auth.unavailableReason();
+    g.innerHTML = '<div class="gate-card"><div class="gate-logo">🎯</div><h1>US SDE II Interview &amp; Job-Switch Tracker</h1>' +
+      '<p class="muted">DSA, LLD, HLD, CS fundamentals, books, Kafka/cloud/AI agents, mocks, STAR stories and job applications, following your guide section by section.</p>' +
+      (reason ? '<p class="gate-note">' + esc(reason) + '</p>' : '<button class="btn google big" data-action="sign-in">' + GOOGLE_ICON + ' Sign in with Google</button>') +
+      '<button class="btn ghost big" data-action="guest">Continue without login</button>' +
+      '<p class="muted small">Signed in: each Google account has its own private progress, synced across devices.<br>Guest: progress stays in this browser only.</p></div>';
+  }
+  function hideGate() { document.getElementById('gate').hidden = true; }
+
+  function startGuest() {
+    localStorage.setItem(MODE_KEY, 'guest');
+    currentUser = null;
+    St.setNamespace('');
+    St.setOnSave(null);
+    state = St.load();
+    hideGate(); render(); tick();
+  }
+
+  // Newest copy wins between the cloud document and this device's cache.
+  function startUser(u) {
+    currentUser = u;
+    localStorage.setItem(MODE_KEY, 'user');
+    St.setNamespace(u.uid);
+    St.setOnSave(null);
+    showGate('Loading your progress…');
+    const local = St.readRaw(St.currentKey());
+    Auth.pull().then(function (cloud) {
+      let s = null, fromCloud = false;
+      if (cloud && (!local || (cloud.updatedAt || 0) >= (local.updatedAt || 0))) { s = cloud.state; fromCloud = true; }
+      else if (local) s = local;
+      else {
+        const guest = St.readRaw(St.BASE_KEY);
+        if (St.hasProgress(guest) && confirm('Copy the progress saved in this browser (guest mode) into your Google account?')) s = guest;
+      }
+      state = St.normalize(s);
+      St.setOnSave(Auth.push);
+      if (fromCloud) St.saveLocalOnly(state); else save();
+      hideGate(); render(); tick();
+      toast('Signed in as ' + (u.displayName || u.email));
+    }).catch(function (err) {
+      console.error(err);
+      state = St.normalize(local);
+      St.setOnSave(Auth.push);
+      hideGate(); render(); tick();
+      toast('Could not reach the cloud — using data cached on this device');
+    });
+  }
+
+  ACTIONS['sign-in'] = function () { Auth.signIn().catch(function (e) { if (e && e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') toast('Sign-in failed: ' + (e.message || e)); }); };
+  ACTIONS['guest'] = function () { startGuest(); };
+  ACTIONS['sign-out'] = function () {
+    if (!confirm('Sign out? Your progress stays saved in your Google account.')) return;
+    Auth.signOut().then(function () { localStorage.removeItem(MODE_KEY); currentUser = null; St.setOnSave(null); state = St.defaultState(); showGate(); });
+  };
 
   function tick() {
     const t = state.timer, ms = t.accumulated + (t.running ? Date.now() - t.startedAt : 0), sec = Math.floor(ms / 1000);
@@ -680,7 +882,14 @@
 
   document.getElementById('timerCat').innerHTML = opts(SEED.categories, state.timer.category);
   window.addEventListener('hashchange', function () { window.scrollTo(0, 0); render(); });
-  window.addEventListener('storage', function (e) { if (e.key === 'sdeTracker.v1') { state = St.load(); render(); } });
+  window.addEventListener('storage', function (e) { if (e.key === St.currentKey()) { state = St.load(); render(); } });
+  Auth.onStatus(function () { renderUser(); });
   setInterval(tick, 1000);
-  render(); tick();
+
+  showGate('Starting…');
+  Auth.init(function (u) {
+    if (u) startUser(u);
+    else if (localStorage.getItem(MODE_KEY) === 'guest') startGuest();
+    else { currentUser = null; showGate(); }
+  });
 })();

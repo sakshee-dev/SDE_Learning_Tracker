@@ -1,30 +1,42 @@
 # SDE_Learning_Tracker
 
-A personal, offline learning website for targeting mid-level Software Development Engineer / Software Engineer (SDE II) roles in the United States. It tracks DSA, LLD, HLD, CS fundamentals, books, mock interviews, STAR stories and job applications.
+A learning website for targeting mid-level **Software Development Engineer / Software Engineer (SDE II)** roles in the United States. It follows the *US Software Engineering Interview & Job-Switch Guide* section by section, links to the same resources, and tracks your learning and performance.
 
-## Open it
-Double-click `index.html`. It opens in Edge or Chrome. No install or server is needed.
+**Live site (after setup):** https://sakshee-dev.github.io/SDE_Learning_Tracker/
 
-> Progress is saved in your browser (localStorage) for the place you opened the site from. Always open it the same way, in the same browser, and use **Settings → Export JSON** weekly. Save the backup in this folder so OneDrive syncs it.
+## Sign-in
+- **Sign in with Google:** each user has private progress, synced across devices (Firebase Auth + Firestore).
+- **Continue without login:** guest mode; progress is saved in that browser only.
 
-## Pages
-| Page | What it does |
-|---|---|
-| Dashboard | Current plan week, hours vs. goal, streak, due revisions, this week's tasks, today's focus, readiness checklist |
-| Roadmap | The 24-week plan from the PDF, stretched to your pace (24/28/32/40 calendar weeks), with task checkboxes and notes |
-| DSA | 156 curated problems across 10 patterns with per-pattern targets; the 88 problems from the LeetCode Blind 75 + Patterns tracker are tagged and filterable. Log attempts (outcome, language, mistake, insight); retries are scheduled automatically |
-| Revision | Due problem retries, due topic revisions, and spaced-repetition flashcards (44 built-in + your own) |
-| LLD / HLD / CS & Tech / Books | Topic trackers with status, confidence (1–5), notes and revision dates. Case studies are scored against a rubric |
-| Study log | Sessions (from the top-bar timer or added manually), weekly hours chart, time by category |
-| Mocks / STAR stories / Jobs | Mock history and scores, story bank with theme coverage, and an application tracker with a requirement→evidence match score and per-application checklist |
-| Guide | Condensed PDF guidance, company library, resume/ATS workflow, copyable prompts, resources |
+Google sign-in needs a one-time Firebase setup. See **[SETUP.md](SETUP.md)**.
 
-## Hosting (optional)
-It's a static site, so GitHub Pages can serve it. Each browser/URL keeps its own progress, so use Export/Import to move data between them.
+## Structure: the guide in PDF order
+| # | Section | What you can track |
+|---|---|---|
+| 0 | How to use this guide | Target profile, priority order, learning loop, contents with per-section progress |
+| 1 | Languages & resources | Python + C++ strategy, Spring Boot decision checklist, Concept & Coding, books, practice links |
+| 2 | 24-week roadmap | Weekly tasks, notes, calendar dates at your chosen pace (24/28/32/40 weeks) |
+| 3 | DSA curriculum | 156 problems across 10 patterns; the Blind 75+ list is tagged; attempt log; automatic spaced retries; [standalone LeetCode tracker](tools/leetcode_tracker.html) |
+| 4 | Low-Level Design | OOP/SOLID/patterns topics, case studies scored on a rubric |
+| 5 | HLD & distributed systems | Stage table, case studies scored on a rubric, 45-minute structure |
+| 6 | Book-reading plan | DDIA 2nd ed. + *Software Architecture: The Hard Parts*, chapter by chapter with a note template |
+| 7 | CS fundamentals & backend | OS, concurrency, networking, databases, APIs, testing, production, tech stack |
+| 8 | Practical project | Layer table, build-milestone checklist |
+| 9 | Company interview library | Official links (Amazon, Google, Meta, Microsoft, NVIDIA, Apple, Netflix, Uber, LinkedIn) and a 4-step prep checklist per company |
+| 10 | Behavioral, mocks, resume & ATS, applications, job-search automation | STAR story bank, mock log, ATS tools and prompts, application tracker with 0–2 requirement matching and per-application + ATS checklists |
+| 11 | Weekly routine & readiness | Session template, weekly cadence, final readiness checklist |
+| A | Backend, Cloud & AI agents | Kafka, microservices/cloud, AI-agent architecture topics, capstone milestones, 8-week sequence |
+
+Also included: a **dashboard** (week of plan, hours vs. goal, streak, focus areas, guide progress), **revision** (spaced repetition for problems, topics and flashcards), a **study log** with a timer and charts, and JSON export/import.
 
 ## Files
-- `js/seed.js`: curriculum content (problems, roadmap, topics, flashcards, links). Edit this to add items.
-- `js/store.js`: storage and spaced-repetition rules
+- `index.html`, `css/styles.css`
+- `js/seed.js`: problems, roadmap, topics, flashcards
+- `js/content.js`: guide content and links (in the same order as the PDF)
+- `js/store.js`: local storage, per-user namespaces, spaced-repetition rules
+- `js/auth.js`: Google sign-in and Firestore sync
+- `js/firebase-config.js`: your Firebase web config (see SETUP.md)
 - `js/app.js`: UI
-- `tools/leetcode_tracker.html`: standalone LeetCode Blind 75 + Patterns tracker (opened from the DSA page; keeps its own progress and CSV export)
-- `docs/`: the source PDF guide (with the DSA tracker addendum)
+- `firestore.rules`: database rules so each user can access only their own data
+- `docs/`: the source PDF guide
+- `tools/leetcode_tracker.html`: standalone Blind 75 + Patterns tracker

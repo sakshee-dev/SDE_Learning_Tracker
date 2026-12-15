@@ -1,6 +1,13 @@
 // Persistence (localStorage + JSON backup) and date / spaced-repetition helpers.
 window.Store = (function () {
-  const KEY = 'sdeTracker.v1';
+  const BASE_KEY = 'sdeTracker.v1';
+  let KEY = BASE_KEY;
+  let onSave = null;
+
+  // Guest data uses the base key; each signed-in user gets an isolated local cache.
+  function setNamespace(ns) { KEY = ns ? BASE_KEY + ':' + ns : BASE_KEY; }
+  function currentKey() { return KEY; }
+  function setOnSave(fn) { onSave = fn; }
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function toISO(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
@@ -27,9 +34,13 @@ window.Store = (function () {
     };
   }
 
-  function load() {
-    let s;
-    try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) { s = null; }
+  function load() { return normalize(readRaw(KEY)); }
+
+  function readRaw(key) {
+    try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+  }
+
+  function normalize(s) {
     const d = defaultState();
     if (!s || typeof s !== 'object') return d;
     Object.keys(d).forEach(function (k) { if (s[k] === undefined) s[k] = d[k]; });
@@ -37,7 +48,18 @@ window.Store = (function () {
     return s;
   }
 
-  function save(state) { localStorage.setItem(KEY, JSON.stringify(state)); }
+  function hasProgress(s) {
+    return !!(s && (Object.keys(s.problems || {}).length || Object.keys(s.topics || {}).length || (s.sessions || []).length ||
+      (s.jobs || []).length || (s.stories || []).length || Object.keys(s.roadmap || {}).length));
+  }
+
+  function save(state, opts) {
+    state.updatedAt = Date.now();
+    localStorage.setItem(KEY, JSON.stringify(state));
+    if (onSave && !(opts && opts.silent)) onSave(state);
+  }
+
+  function saveLocalOnly(state) { localStorage.setItem(KEY, JSON.stringify(state)); }
 
   function exportJSON(state) {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -83,7 +105,9 @@ window.Store = (function () {
   }
 
   return {
-    load: load, save: save, exportJSON: exportJSON, defaultState: defaultState,
+    load: load, save: save, saveLocalOnly: saveLocalOnly, exportJSON: exportJSON, defaultState: defaultState,
+    normalize: normalize, readRaw: readRaw, hasProgress: hasProgress, BASE_KEY: BASE_KEY,
+    setNamespace: setNamespace, currentKey: currentKey, setOnSave: setOnSave,
     today: today, addDays: addDays, diffDays: diffDays, weekStart: weekStart, parseISO: parseISO, toISO: toISO, uid: uid,
     scheduleProblem: scheduleProblem, scheduleCard: scheduleCard, scheduleTopic: scheduleTopic
   };
