@@ -109,6 +109,7 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; }
 tr.st-done td:first-child b { color: var(--good); }
 tr.st-revise td:first-child b { color: var(--warn); }
 .note-flag { color: var(--accent2); }
+.tag-blind { display: inline-block; font-size: 10px; font-weight: 700; color: var(--accent2); border: 1px solid var(--accent2); border-radius: 6px; padding: 0 6px; margin-left: 4px; vertical-align: middle; white-space: nowrap; }
 
 /* tasks & roadmap */
 .tasks { list-style: none; padding: 0; margin: 10px 0; }

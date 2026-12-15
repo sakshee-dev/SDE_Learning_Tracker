@@ -4,7 +4,7 @@
   const SEED = window.SEED;
   const NEW_CARDS_PER_DAY = 10;
   let state = St.load();
-  const ui = { dsa: { pattern: '', status: '', q: '', due: false }, cardSession: null, cardDeck: '', jobStatus: '' };
+  const ui = { dsa: { pattern: '', status: '', q: '', due: false, blind: false }, cardSession: null, cardDeck: '', jobStatus: '' };
 
   // ---------- helpers ----------
   function save() { St.save(state); }
@@ -193,14 +193,18 @@
       if (f.pattern && p.pattern !== f.pattern) return false;
       if (f.status && g.status !== f.status) return false;
       if (f.due && !(g.nextReview && g.nextReview <= t)) return false;
+      if (f.blind && !p.blind) return false;
       if (f.q && p.name.toLowerCase().indexOf(f.q.toLowerCase()) < 0) return false;
       return true;
     });
     const cppCount = allProblems().filter(function (p) { return prob(p.id).attempts.some(function (a) { return a.lang === 'C++'; }); }).length;
     const totalAttempts = allProblems().reduce(function (a, p) { return a + prob(p.id).attempts.length; }, 0);
     const solo = allProblems().reduce(function (a, p) { return a + prob(p.id).attempts.filter(function (x) { return x.outcome === 'solo' || x.outcome === 'easy'; }).length; }, 0);
-    return '<div class="page-head"><div><h1>DSA tracker</h1><div class="muted">Log every attempt. Retries are scheduled automatically (saw solution → 1d, hints → 3d, solo → 3/7/16/35/70d). 3 solo solves in a row = mastered.</div></div><div class="head-actions"><button class="btn" data-action="add-problem">+ Add problem</button></div></div>' +
-      '<div class="kpis small-kpis"><div class="kpi"><div class="kpi-l">Attempts</div><div class="kpi-v">' + totalAttempts + '</div></div><div class="kpi"><div class="kpi-l">Solo solve rate</div><div class="kpi-v">' + pct(solo, totalAttempts) + '%</div></div><div class="kpi"><div class="kpi-l">Solved in C++</div><div class="kpi-v">' + cppCount + '</div></div><div class="kpi"><div class="kpi-l">Due for retry</div><div class="kpi-v">' + problemsDue().length + '</div></div></div>' +
+    const blindAll = allProblems().filter(function (p) { return p.blind; });
+    const blindSolved = blindAll.filter(function (p) { return isSolved(p.id); }).length;
+    return '<div class="page-head"><div><h1>DSA tracker</h1><div class="muted">Log every attempt. Retries are scheduled automatically (saw solution → 1d, hints → 3d, solo → 3/7/16/35/70d). 3 solo solves in a row = mastered.</div></div><div class="head-actions"><a class="btn ghost" href="tools/leetcode_tracker.html" target="_blank" rel="noopener">📋 LeetCode Tracker (Blind 75+)</a><button class="btn" data-action="add-problem">+ Add problem</button></div></div>' +
+      '<div class="callout"><b>Blind 75 + Patterns list:</b> ' + blindAll.length + ' problems from your <a href="tools/leetcode_tracker.html" target="_blank" rel="noopener">LeetCode Tracker</a> are tagged <span class="tag-blind">Blind 75+</span> below. Use the filter to work through them here, or use the standalone tracker (it keeps its own progress and CSV export). Count a problem as interview-ready only when you can recognize the pattern, derive the approach, explain correctness and complexity, implement cleanly and handle edge cases.</div>' +
+      '<div class="kpis small-kpis"><div class="kpi"><div class="kpi-l">Blind 75+ solved</div><div class="kpi-v">' + blindSolved + ' / ' + blindAll.length + '</div>' + bar(pct(blindSolved, blindAll.length)) + '</div><div class="kpi"><div class="kpi-l">Attempts</div><div class="kpi-v">' + totalAttempts + '</div></div><div class="kpi"><div class="kpi-l">Solo solve rate</div><div class="kpi-v">' + pct(solo, totalAttempts) + '%</div></div><div class="kpi"><div class="kpi-l">Solved in C++</div><div class="kpi-v">' + cppCount + '</div></div><div class="kpi"><div class="kpi-l">Due for retry</div><div class="kpi-v">' + problemsDue().length + '</div></div></div>' +
       '<section class="card"><h2>Patterns</h2><div class="patterns">' + SEED.patterns.map(function (pt) {
         const ps = allProblems().filter(function (p) { return p.pattern === pt.id; });
         const solved = ps.filter(function (p) { return isSolved(p.id); }).length;
@@ -211,12 +215,13 @@
       '<select data-change="dsa-pattern"><option value="">All patterns</option>' + opts(SEED.patterns.map(function (p) { return [p.id, p.name]; }), f.pattern) + '</select>' +
       '<select data-change="dsa-status"><option value="">Any status</option>' + opts([['new', 'New'], ['attempted', 'Attempted'], ['solved', 'Solved'], ['mastered', 'Mastered']], f.status) + '</select>' +
       '<label class="inline"><input type="checkbox" data-change="dsa-due"' + (f.due ? ' checked' : '') + '> Due only</label>' +
+      '<label class="inline"><input type="checkbox" data-change="dsa-blind"' + (f.blind ? ' checked' : '') + '> Blind 75+ only</label>' +
       '<span class="muted small">' + list.length + ' problems</span></div>' +
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Problem</th><th>Diff</th><th>Pattern</th><th>Status</th><th>Tries</th><th>Last</th><th>Next retry</th><th></th></tr></thead><tbody>' +
       list.map(function (p) {
         const g = prob(p.id), last = g.attempts[g.attempts.length - 1], due = g.nextReview && g.nextReview <= t;
         const patName = (SEED.patterns.filter(function (x) { return x.id === p.pattern; })[0] || {}).name || p.pattern;
-        return '<tr><td>' + link(p.url, p.name) + (g.insight ? '<div class="muted small">💡 ' + esc(g.insight) + '</div>' : '') + '</td>' +
+        return '<tr><td>' + link(p.url, p.name) + (p.blind ? ' <span class="tag-blind">Blind 75+</span>' : '') + (g.insight ? '<div class="muted small">💡 ' + esc(g.insight) + '</div>' : '') + '</td>' +
           '<td><span class="diff d' + esc(p.difficulty) + '">' + esc(p.difficulty) + '</span></td><td class="small">' + esc(patName) + '</td>' +
           '<td><span class="status s-' + esc(g.status) + '">' + esc(g.status) + '</span></td><td>' + g.attempts.length + '</td>' +
           '<td class="small">' + (last ? fmtDate(last.date) + ' · ' + esc(last.lang) : '—') + '</td>' +
@@ -336,7 +341,7 @@
 
   VIEWS.guide = function () {
     const s = function (title, body) { return '<section class="card guide"><h2>' + title + '</h2>' + body + '</section>'; };
-    return '<div class="page-head"><div><h1>Guide</h1><div class="muted">Condensed from your <a href="docs/Final_US_SDE_Interview_and_Job_Switch_Guide_Full.pdf" target="_blank">US SDE Interview &amp; Job-Switch Guide (PDF)</a> and <a href="../IDEAS%20AND%20LEARNING%20DOCS/SWE_Backend_Interview_Roadmap.md" target="_blank">SWE_Backend_Interview_Roadmap.md</a>.</div></div></div>' +
+    return '<div class="page-head"><div><h1>Guide</h1><div class="muted">Condensed from your <a href="docs/Final_US_SDE_Interview_and_Job_Switch_Guide_With_DSA_Tracker.pdf" target="_blank">US SDE Interview &amp; Job-Switch Guide + DSA Tracker (PDF)</a>, the <a href="tools/leetcode_tracker.html" target="_blank">LeetCode Tracker</a> and <a href="../IDEAS%20AND%20LEARNING%20DOCS/SWE_Backend_Interview_Roadmap.md" target="_blank">SWE_Backend_Interview_Roadmap.md</a>.</div></div></div>' +
       '<div class="callout"><b>The learning loop:</b> Learn → explain → implement → apply → interview. A video is not complete when watched. It is complete when you can explain the idea without notes, implement a small example, connect it to a real system and answer follow-up questions.</div>' +
       s('Priority order', '<table class="tbl compact"><tbody>' + [['1 — Highest', 'DSA and coding', 'Solve and explain common medium problems, test edge cases, analyze complexity.'], ['2', 'HLD / system design', 'Clarify requirements, design APIs/data/services, reason about scale, failures and trade-offs.'], ['3', 'LLD / OOP', 'Model classes and interfaces, apply SOLID/patterns appropriately, discuss tests and concurrency.'], ['4', 'CS fundamentals / databases', 'Explain OS, networking, SQL, transactions, indexing and concurrency.'], ['5', 'Projects / behavioral', 'Show ownership, debugging, reliability, collaboration and measurable impact.'], ['6 — conditional', 'Java / Spring Boot / cloud extras', 'Invest when target job descriptions justify it.']].map(function (r) { return '<tr><td class="nowrap"><b>' + r[0] + '</b></td><td>' + r[1] + '</td><td class="muted">' + r[2] + '</td></tr>'; }).join('') + '</tbody></table>') +
       '<div class="grid2">' +
@@ -348,6 +353,10 @@
       s('STAR structure', '<ul><li><b>Situation/Task:</b> short context, what was at stake.</li><li><b>Action:</b> most of the answer — your decisions, steps, collaboration.</li><li><b>Result:</b> outcome, evidence, learning. Truthful metrics only.</li></ul>') +
       '</div>' +
       s('Weekly cadence', '<p>' + [1, 2, 3, 4, 5, 6, 0].map(function (d) { return '<b>' + ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d] + ':</b> ' + esc(SEED.cadence[d]); }).join(' · ') + '</p><p class="muted small">12–15 h/week → 24 weeks. 8–10 h/week → extend to 30–32 weeks rather than skipping review, mocks or implementation.</p>') +
+      s('DSA addendum: LeetCode Blind 75 + Patterns Tracker', '<p>The <a href="tools/leetcode_tracker.html" target="_blank" rel="noopener">LeetCode Tracker</a> lists 89 entries across 15 topics (22 Easy / 58 Medium / 9 Hard; Top K Frequent appears twice). Its problems are tagged <span class="tag-blind">Blind 75+</span> on the <a href="#/dsa">DSA page</a>.</p>' +
+        '<div class="grid2"><div><h3>Solving routine</h3><ol><li><b>Learn the pattern:</b> when it applies, its invariant, typical complexity.</li><li><b>Attempt independently:</b> state brute force first, then improve.</li><li><b>Explain aloud:</b> approach, correctness, edge cases, complexity.</li><li><b>Implement in Python;</b> re-solve selected problems in C++.</li><li><b>Review</b> after 3 and 7 days from a blank editor.</li><li><b>Track weak patterns:</b> mark for review instead of counting as mastered.</li></ol></div>' +
+        '<div><h3>Fit with the 24-week plan</h3><ul><li><b>Weeks 1–6:</b> Arrays &amp; Hashing, Two Pointers, Sliding Window, Stack, Binary Search, Linked List</li><li><b>Weeks 7–12:</b> Trees, Tries, Heap, Backtracking, Graphs</li><li><b>Weeks 13–18:</b> DP, Intervals, Greedy &amp; Bit Manipulation, Matrix &amp; Prefix Sum</li><li><b>Weeks 19–24:</b> mixed timed practice, weak patterns, mocks</li></ul>' +
+        '<p class="muted small">The standalone tracker saves to its own browser storage. Use its Export CSV regularly.</p></div></div>') +
       s('Portfolio project: data ingestion & monitoring service', '<table class="tbl compact"><tbody>' + [['API', 'Python + FastAPI', 'Ingestion endpoint, validation, pagination, health, API docs'], ['Database', 'PostgreSQL (TimescaleDB if justified)', 'Schema, migrations, indexes, retention, queries'], ['Async', 'Redis queue or Kafka', 'Worker, batching, retries, idempotency, DLQ'], ['Observability', 'Structured logs + Prometheus/Grafana', 'Metrics, dashboard, alerts'], ['Packaging', 'Docker Compose', 'Repeatable startup, documented config'], ['Quality', 'pytest + integration tests', 'Validation, duplicates, retries, failure paths']].map(function (r) { return '<tr><td><b>' + r[0] + '</b></td><td>' + r[1] + '</td><td class="muted">' + r[2] + '</td></tr>'; }).join('') + '</tbody></table><p class="muted small">Use a clean independent implementation — never employer-confidential code, data, diagrams or internal metrics.</p>') +
       s('Company interview library', '<p class="muted small">Leveling is approximate (Amazon SDE II ≈ Google L4 ≈ Meta E4 ≈ Microsoft SWE II). Always read the exact JD and verify links.</p><div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Company</th><th>Level</th><th>Emphasis</th><th>Official</th></tr></thead><tbody>' + SEED.companies.map(function (c) { return '<tr><td><b>' + esc(c[0]) + '</b></td><td class="small">' + esc(c[1]) + '</td><td class="small">' + esc(c[2]) + '</td><td>' + link(c[3], 'Open') + '</td></tr>'; }).join('') + '</tbody></table></div>') +
       s('Resume & ATS workflow (every application)', '<ol><li>Save the full JD + URL; note company, title, level, location, date.</li><li>Duplicate the master resume (never edit the master).</li><li>Score each major requirement 0/1/2 against real evidence.</li><li>Tailor in order: headline → skills → experience bullets → projects → extras.</li><li>Bullets: Action + what you built + approach/scale + verified result.</li><li>OpenResume parse check → Jobscan relevance → Resume Worded clarity.</li><li>Truthfulness audit: can you explain every bullet, tool and number?</li><li>Export, reopen, check links; save the exact submitted copy and update the tracker.</li></ol><p class="muted small">Privacy: review a checker\'s data retention before uploading your resume. Treat ATS tools as diagnostics, not gatekeepers.</p>') +
@@ -595,6 +604,7 @@
     'dsa-pattern': function (el) { ui.dsa.pattern = el.value; render(); },
     'dsa-status': function (el) { ui.dsa.status = el.value; render(); },
     'dsa-due': function (el) { ui.dsa.due = el.checked; render(); },
+    'dsa-blind': function (el) { ui.dsa.blind = el.checked; render(); },
     'topic-status': function (el) { setTopicStatus(topicMut(el.dataset.id), el.value); bump(); save(); render(); },
     'topic-conf': function (el) { topicMut(el.dataset.id).confidence = el.value; save(); render(); },
     'card-deck': function (el) { ui.cardDeck = el.value; render(); },

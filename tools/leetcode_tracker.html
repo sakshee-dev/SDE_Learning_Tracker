@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LeetCode Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .tab-button { transition: all 0.2s; }
+        .tab-button:hover { background-color: #f3f4f6; }
+        .tab-button.active { border-bottom: 2px solid #2563eb; color: #2563eb; }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div class="min-h-screen p-6">
+        <div class="max-w-7xl mx-auto">
+            <!-- Header -->
+            <div class="bg-white rounded-lg shadow-sm p-6 mb-6">
+                <div class="flex justify-between items-center flex-wrap gap-4">
+                    <div>
+                        <h1 class="text-3xl font-bold text-gray-900">LeetCode Blind 75 + Patterns Tracker</h1>
+                        <p class="text-gray-600 mt-1">Track your progress across all topics</p>
+                    </div>
+                    <button onclick="exportToCSV()" class="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 transition">
+                        <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                        </svg>
+                        Export CSV
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tabs -->
+            <div class="bg-white rounded-lg shadow-sm mb-6 overflow-x-auto">
+                <div id="tabs" class="flex border-b"></div>
+            </div>
+
+            <!-- Progress Bar -->
+            <div class="bg-white rounded-lg shadow-sm p-6 mb-6">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-sm font-medium text-gray-700" id="topic-name"></span>
+                    <span class="text-sm text-gray-600" id="progress-text"></span>
+                </div>
+                <div class="w-full bg-gray-200 rounded-full h-2">
+                    <div id="progress-bar" class="bg-blue-600 h-2 rounded-full transition-all" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Problems Table -->
+            <div class="bg-white rounded-lg shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full">
+                        <thead class="bg-gray-50 border-b">
+                            <tr>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Problem</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Difficulty</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Pattern</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">First Attempt</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Time (min)</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Review 1</th>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Review 2</th>
+                            </tr>
+                        </thead>
+                        <tbody id="problems-table" class="divide-y divide-gray-200"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Instructions -->
+            <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mt-6">
+                <h3 class="font-semibold text-blue-900 mb-2">How to use this tracker:</h3>
+                <ul class="text-sm text-blue-800 space-y-1">
+                    <li>✓ Click the circle to mark problems as completed</li>
+                    <li>✓ Record your first attempt date and time spent</li>
+                    <li>✓ Schedule reviews: Review 1 after 3 days, Review 2 after 7 days</li>
+                    <li>✓ Export to CSV for backup or use in Excel/Google Sheets</li>
+                    <li>✓ Your progress is automatically saved in your browser</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const topics = {
+            'Arrays & Hashing': [
+                { id: 1, name: 'Two Sum', difficulty: 'Easy', leetcode: '1', pattern: 'Hash Map' },
+                { id: 217, name: 'Contains Duplicate', difficulty: 'Easy', leetcode: '217', pattern: 'Hash Set' },
+                { id: 242, name: 'Valid Anagram', difficulty: 'Easy', leetcode: '242', pattern: 'Hash Map' },
+                { id: 49, name: 'Group Anagrams', difficulty: 'Medium', leetcode: '49', pattern: 'Hash Map' },
+                { id: 347, name: 'Top K Frequent Elements', difficulty: 'Medium', leetcode: '347', pattern: 'Heap/Bucket Sort' },
+                { id: 238, name: 'Product of Array Except Self', difficulty: 'Medium', leetcode: '238', pattern: 'Prefix/Suffix' },
+                { id: 271, name: 'Encode and Decode Strings', difficulty: 'Medium', leetcode: '271', pattern: 'String' },
+                { id: 128, name: 'Longest Consecutive Sequence', difficulty: 'Medium', leetcode: '128', pattern: 'Hash Set' },
+            ],
+            'Two Pointers': [
+                { id: 125, name: 'Valid Palindrome', difficulty: 'Easy', leetcode: '125', pattern: 'Two Pointers' },
+                { id: 167, name: 'Two Sum II', difficulty: 'Medium', leetcode: '167', pattern: 'Two Pointers' },
+                { id: 15, name: '3Sum', difficulty: 'Medium', leetcode: '15', pattern: 'Two Pointers' },
+                { id: 11, name: 'Container With Most Water', difficulty: 'Medium', leetcode: '11', pattern: 'Two Pointers' },
+                { id: 42, name: 'Trapping Rain Water', difficulty: 'Hard', leetcode: '42', pattern: 'Two Pointers' },
+            ],
+            'Sliding Window': [
+                { id: 121, name: 'Best Time to Buy and Sell Stock', difficulty: 'Easy', leetcode: '121', pattern: 'Sliding Window' },
+                { id: 3, name: 'Longest Substring Without Repeating', difficulty: 'Medium', leetcode: '3', pattern: 'Sliding Window' },
+                { id: 424, name: 'Longest Repeating Character Replacement', difficulty: 'Medium', leetcode: '424', pattern: 'Sliding Window' },
+                { id: 567, name: 'Permutation in String', difficulty: 'Medium', leetcode: '567', pattern: 'Sliding Window' },
+                { id: 76, name: 'Minimum Window Substring', difficulty: 'Hard', leetcode: '76', pattern: 'Sliding Window' },
+                { id: 239, name: 'Sliding Window Maximum', difficulty: 'Hard', leetcode: '239', pattern: 'Sliding Window + Deque' },
+            ],
+            'Stack': [
+                { id: 20, name: 'Valid Parentheses', difficulty: 'Easy', leetcode: '20', pattern: 'Stack' },
+                { id: 155, name: 'Min Stack', difficulty: 'Medium', leetcode: '155', pattern: 'Stack' },
+                { id: 739, name: 'Daily Temperatures', difficulty: 'Medium', leetcode: '739', pattern: 'Monotonic Stack' },
+                { id: 496, name: 'Next Greater Element I', difficulty: 'Easy', leetcode: '496', pattern: 'Monotonic Stack' },
+                { id: 84, name: 'Largest Rectangle in Histogram', difficulty: 'Hard', leetcode: '84', pattern: 'Monotonic Stack' },
+            ],
+            'Binary Search': [
+                { id: 704, name: 'Binary Search', difficulty: 'Easy', leetcode: '704', pattern: 'Binary Search' },
+                { id: 153, name: 'Find Minimum in Rotated Sorted Array', difficulty: 'Medium', leetcode: '153', pattern: 'Modified Binary Search' },
+                { id: 33, name: 'Search in Rotated Sorted Array', difficulty: 'Medium', leetcode: '33', pattern: 'Modified Binary Search' },
+            ],
+            'Linked List': [
+                { id: 206, name: 'Reverse Linked List', difficulty: 'Easy', leetcode: '206', pattern: 'In-place Reversal' },
+                { id: 21, name: 'Merge Two Sorted Lists', difficulty: 'Easy', leetcode: '21', pattern: 'Two Pointers' },
+                { id: 143, name: 'Reorder List', difficulty: 'Medium', leetcode: '143', pattern: 'Fast & Slow + Reversal' },
+                { id: 19, name: 'Remove Nth Node From End', difficulty: 'Medium', leetcode: '19', pattern: 'Two Pointers' },
+                { id: 141, name: 'Linked List Cycle', difficulty: 'Easy', leetcode: '141', pattern: 'Fast & Slow' },
+                { id: 142, name: 'Linked List Cycle II', difficulty: 'Medium', leetcode: '142', pattern: 'Fast & Slow' },
+                { id: 23, name: 'Merge K Sorted Lists', difficulty: 'Hard', leetcode: '23', pattern: 'Heap/Divide & Conquer' },
+            ],
+            'Trees': [
+                { id: 226, name: 'Invert Binary Tree', difficulty: 'Easy', leetcode: '226', pattern: 'DFS' },
+                { id: 104, name: 'Maximum Depth of Binary Tree', difficulty: 'Easy', leetcode: '104', pattern: 'DFS/BFS' },
+                { id: 100, name: 'Same Tree', difficulty: 'Easy', leetcode: '100', pattern: 'DFS' },
+                { id: 572, name: 'Subtree of Another Tree', difficulty: 'Easy', leetcode: '572', pattern: 'DFS' },
+                { id: 235, name: 'Lowest Common Ancestor of BST', difficulty: 'Medium', leetcode: '235', pattern: 'BST Property' },
+                { id: 102, name: 'Binary Tree Level Order Traversal', difficulty: 'Medium', leetcode: '102', pattern: 'BFS' },
+                { id: 98, name: 'Validate Binary Search Tree', difficulty: 'Medium', leetcode: '98', pattern: 'DFS' },
+                { id: 230, name: 'Kth Smallest Element in BST', difficulty: 'Medium', leetcode: '230', pattern: 'Inorder Traversal' },
+                { id: 105, name: 'Construct Binary Tree from Preorder and Inorder', difficulty: 'Medium', leetcode: '105', pattern: 'Recursion' },
+                { id: 124, name: 'Binary Tree Maximum Path Sum', difficulty: 'Hard', leetcode: '124', pattern: 'DFS' },
+                { id: 297, name: 'Serialize and Deserialize Binary Tree', difficulty: 'Hard', leetcode: '297', pattern: 'DFS/BFS' },
+            ],
+            'Tries': [
+                { id: 208, name: 'Implement Trie', difficulty: 'Medium', leetcode: '208', pattern: 'Trie' },
+                { id: 211, name: 'Design Add and Search Words', difficulty: 'Medium', leetcode: '211', pattern: 'Trie + DFS' },
+                { id: 212, name: 'Word Search II', difficulty: 'Hard', leetcode: '212', pattern: 'Trie + Backtracking' },
+            ],
+            'Heap / Priority Queue': [
+                { id: 295, name: 'Find Median from Data Stream', difficulty: 'Hard', leetcode: '295', pattern: 'Two Heaps' },
+                { id: 3471, name: 'Top K Frequent Elements', difficulty: 'Medium', leetcode: '347', pattern: 'Heap' },
+            ],
+            'Backtracking': [
+                { id: 39, name: 'Combination Sum', difficulty: 'Medium', leetcode: '39', pattern: 'Backtracking' },
+                { id: 79, name: 'Word Search', difficulty: 'Medium', leetcode: '79', pattern: 'Backtracking' },
+                { id: 131, name: 'Palindrome Partitioning', difficulty: 'Medium', leetcode: '131', pattern: 'Backtracking' },
+            ],
+            'Graphs': [
+                { id: 200, name: 'Number of Islands', difficulty: 'Medium', leetcode: '200', pattern: 'DFS/BFS' },
+                { id: 133, name: 'Clone Graph', difficulty: 'Medium', leetcode: '133', pattern: 'DFS/BFS' },
+                { id: 417, name: 'Pacific Atlantic Water Flow', difficulty: 'Medium', leetcode: '417', pattern: 'DFS/BFS' },
+                { id: 207, name: 'Course Schedule', difficulty: 'Medium', leetcode: '207', pattern: 'Topological Sort' },
+                { id: 210, name: 'Course Schedule II', difficulty: 'Medium', leetcode: '210', pattern: 'Topological Sort' },
+                { id: 323, name: 'Number of Connected Components', difficulty: 'Medium', leetcode: '323', pattern: 'Union Find' },
+                { id: 261, name: 'Graph Valid Tree', difficulty: 'Medium', leetcode: '261', pattern: 'Union Find/DFS' },
+            ],
+            'Dynamic Programming': [
+                { id: 70, name: 'Climbing Stairs', difficulty: 'Easy', leetcode: '70', pattern: 'Fibonacci' },
+                { id: 198, name: 'House Robber', difficulty: 'Medium', leetcode: '198', pattern: 'DP' },
+                { id: 213, name: 'House Robber II', difficulty: 'Medium', leetcode: '213', pattern: 'DP' },
+                { id: 5, name: 'Longest Palindromic Substring', difficulty: 'Medium', leetcode: '5', pattern: 'DP/Expand Around Center' },
+                { id: 647, name: 'Palindromic Substrings', difficulty: 'Medium', leetcode: '647', pattern: 'DP' },
+                { id: 91, name: 'Decode Ways', difficulty: 'Medium', leetcode: '91', pattern: 'DP' },
+                { id: 322, name: 'Coin Change', difficulty: 'Medium', leetcode: '322', pattern: 'DP' },
+                { id: 152, name: 'Maximum Product Subarray', difficulty: 'Medium', leetcode: '152', pattern: 'DP' },
+                { id: 139, name: 'Word Break', difficulty: 'Medium', leetcode: '139', pattern: 'DP' },
+                { id: 300, name: 'Longest Increasing Subsequence', difficulty: 'Medium', leetcode: '300', pattern: 'DP' },
+                { id: 62, name: 'Unique Paths', difficulty: 'Medium', leetcode: '62', pattern: 'DP' },
+                { id: 1143, name: 'Longest Common Subsequence', difficulty: 'Medium', leetcode: '1143', pattern: 'DP' },
+            ],
+            'Intervals': [
+                { id: 57, name: 'Insert Interval', difficulty: 'Medium', leetcode: '57', pattern: 'Intervals' },
+                { id: 56, name: 'Merge Intervals', difficulty: 'Medium', leetcode: '56', pattern: 'Intervals' },
+                { id: 435, name: 'Non-overlapping Intervals', difficulty: 'Medium', leetcode: '435', pattern: 'Greedy' },
+                { id: 252, name: 'Meeting Rooms', difficulty: 'Easy', leetcode: '252', pattern: 'Intervals' },
+                { id: 253, name: 'Meeting Rooms II', difficulty: 'Medium', leetcode: '253', pattern: 'Heap' },
+            ],
+            'Greedy & Bit Manipulation': [
+                { id: 53, name: 'Maximum Subarray', difficulty: 'Medium', leetcode: '53', pattern: 'Greedy/DP' },
+                { id: 55, name: 'Jump Game', difficulty: 'Medium', leetcode: '55', pattern: 'Greedy' },
+                { id: 191, name: 'Number of 1 Bits', difficulty: 'Easy', leetcode: '191', pattern: 'Bit Manipulation' },
+                { id: 338, name: 'Counting Bits', difficulty: 'Easy', leetcode: '338', pattern: 'Bit Manipulation' },
+                { id: 190, name: 'Reverse Bits', difficulty: 'Easy', leetcode: '190', pattern: 'Bit Manipulation' },
+                { id: 268, name: 'Missing Number', difficulty: 'Easy', leetcode: '268', pattern: 'Bit Manipulation' },
+                { id: 371, name: 'Sum of Two Integers', difficulty: 'Medium', leetcode: '371', pattern: 'Bit Manipulation' },
+            ],
+            'Matrix & Prefix Sum': [
+                { id: 48, name: 'Rotate Image', difficulty: 'Medium', leetcode: '48', pattern: 'Matrix' },
+                { id: 54, name: 'Spiral Matrix', difficulty: 'Medium', leetcode: '54', pattern: 'Matrix' },
+                { id: 73, name: 'Set Matrix Zeroes', difficulty: 'Medium', leetcode: '73', pattern: 'Matrix' },
+                { id: 303, name: 'Range Sum Query - Immutable', difficulty: 'Easy', leetcode: '303', pattern: 'Prefix Sum' },
+                { id: 560, name: 'Subarray Sum Equals K', difficulty: 'Medium', leetcode: '560', pattern: 'Prefix Sum' },
+            ],
+        };
+
+        let activeTab = 'Arrays & Hashing';
+        let problemStates = JSON.parse(localStorage.getItem('leetcode-progress') || '{}');
+
+        function saveProgress() {
+            localStorage.setItem('leetcode-progress', JSON.stringify(problemStates));
+        }
+
+        function getDifficultyColor(difficulty) {
+            switch (difficulty) {
+                case 'Easy': return 'text-green-600 bg-green-50';
+                case 'Medium': return 'text-yellow-600 bg-yellow-50';
+                case 'Hard': return 'text-red-600 bg-red-50';
+                default: return 'text-gray-600 bg-gray-50';
+            }
+        }
+
+        function getProgress(topicName) {
+            const problems = topics[topicName];
+            const completed = problems.filter(p => problemStates[p.id]?.completed).length;
+            return { completed, total: problems.length };
+        }
+
+        function updateProblemState(problemId, field, value) {
+            if (!problemStates[problemId]) problemStates[problemId] = {};
+            problemStates[problemId][field] = value;
+            saveProgress();
+            renderProblems();
+            updateProgress();
+        }
+
+        function renderTabs() {
+            const tabsEl = document.getElementById('tabs');
+            tabsEl.innerHTML = Object.keys(topics).map(topic => {
+                const prog = getProgress(topic);
+                return `
+                    <button 
+                        class="tab-button px-4 py-3 text-sm font-medium whitespace-nowrap ${topic === activeTab ? 'active' : ''}"
+                        onclick="switchTab('${topic}')"
+                    >
+                        ${topic}
+                        <span class="ml-2 text-xs">(${prog.completed}/${prog.total})</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function switchTab(topic) {
+            activeTab = topic;
+            renderTabs();
+            renderProblems();
+            updateProgress();
+        }
+
+        function updateProgress() {
+            const prog = getProgress(activeTab);
+            document.getElementById('topic-name').textContent = activeTab + ' Progress';
+            document.getElementById('progress-text').textContent = `${prog.completed} / ${prog.total}`;
+            document.getElementById('progress-bar').style.width = `${(prog.completed / prog.total) * 100}%`;
+        }
+
+        function renderProblems() {
+            const tableEl = document.getElementById('problems-table');
+            const problems = topics[activeTab];
+            
+            tableEl.innerHTML = problems.map(problem => {
+                const state = problemStates[problem.id] || {};
+                const slug = problem.name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+                
+                return `
+                    <tr class="hover:bg-gray-50">
+                        <td class="px-4 py-3">
+                            <button onclick="updateProblemState(${problem.id}, 'completed', ${!state.completed})" class="hover:scale-110 transition">
+                                <svg width="24" height="24" fill="${state.completed ? '#16a34a' : 'none'}" stroke="${state.completed ? '#16a34a' : '#d1d5db'}" viewBox="0 0 24 24">
+                                    <circle cx="12" cy="12" r="10" stroke-width="2"></circle>
+                                    ${state.completed ? '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4"></path>' : ''}
+                                </svg>
+                            </button>
+                        </td>
+                        <td class="px-4 py-3">
+                            <a href="https://leetcode.com/problems/${slug}/" target="_blank" class="text-blue-600 hover:underline font-medium">
+                                ${problem.name}
+                            </a>
+                            <div class="text-xs text-gray-500">#${problem.leetcode}</div>
+                        </td>
+                        <td class="px-4 py-3">
+                            <span class="px-2 py-1 rounded text-xs font-medium ${getDifficultyColor(problem.difficulty)}">
+                                ${problem.difficulty}
+                            </span>
+                        </td>
+                        <td class="px-4 py-3 text-sm text-gray-600">${problem.pattern}</td>
+                        <td class="px-4 py-3">
+                            <input 
+                                type="date" 
+                                value="${state.firstAttempt || ''}"
+                                onchange="updateProblemState(${problem.id}, 'firstAttempt', this.value)"
+                                class="text-sm border rounded px-2 py-1"
+                            />
+                        </td>
+                        <td class="px-4 py-3">
+                            <input 
+                                type="number" 
+                                value="${state.timeSpent || ''}"
+                                onchange="updateProblemState(${problem.id}, 'timeSpent', this.value)"
+                                placeholder="30"
+                                class="w-16 text-sm border rounded px-2 py-1"
+                            />
+                        </td>
+                        <td class="px-4 py-3">
+                            <input 
+                                type="date" 
+                                value="${state.review1 || ''}"
+                                onchange="updateProblemState(${problem.id}, 'review1', this.value)"
+                                class="w-28 text-xs border rounded px-1 py-1"
+                            />
+                        </td>
+                        <td class="px-4 py-3">
+                            <input 
+                                type="date" 
+                                value="${state.review2 || ''}"
+                                onchange="updateProblemState(${problem.id}, 'review2', this.value)"
+                                class="w-28 text-xs border rounded px-1 py-1"
+                            />
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function exportToCSV() {
+            let csv = 'Topic,Problem,Difficulty,LeetCode #,Pattern,Status,First Attempt,Time Taken (min),Review 1,Review 2\n';
+            
+            Object.entries(topics).forEach(([topic, problems]) => {
+                problems.forEach(problem => {
+                    const state = problemStates[problem.id] || {};
+                    csv += `"${topic}","${problem.name}","${problem.difficulty}","${problem.leetcode}","${problem.pattern}",`;
+                    csv += `"${state.completed ? 'Completed' : 'Not Started'}","${state.firstAttempt || ''}","${state.timeSpent || ''}",`;
+                    csv += `"${state.review1 || ''}","${state.review2 || ''}"\n`;
+                });
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'leetcode-blind75-tracker.csv';
+            a.click();
+        }
+
+        // Initialize
+        renderTabs();
+        renderProblems();
+        updateProgress();
+    </script>
+</body>
+</html>

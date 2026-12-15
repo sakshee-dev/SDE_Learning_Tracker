@@ -82,7 +82,9 @@ Copy List with Random Pointer|copy-list-with-random-pointer|M
 Add Two Numbers|add-two-numbers|M
 Find the Duplicate Number|find-the-duplicate-number|M
 LRU Cache|lru-cache|M
-Merge k Sorted Lists|merge-k-sorted-lists|H`,
+Merge k Sorted Lists|merge-k-sorted-lists|H
+Next Greater Element I|next-greater-element-i|E
+Linked List Cycle II|linked-list-cycle-ii|M`,
     trees: `Invert Binary Tree|invert-binary-tree|E
 Maximum Depth of Binary Tree|maximum-depth-of-binary-tree|E
 Diameter of Binary Tree|diameter-of-binary-tree|E
@@ -126,6 +128,7 @@ Min Cost Climbing Stairs|min-cost-climbing-stairs|E
 House Robber|house-robber|M
 House Robber II|house-robber-ii|M
 Longest Palindromic Substring|longest-palindromic-substring|M
+Palindromic Substrings|palindromic-substrings|M
 Decode Ways|decode-ways|M
 Coin Change|coin-change|M
 Maximum Product Subarray|maximum-product-subarray|M
@@ -155,6 +158,7 @@ Partition Labels|partition-labels|M
 Merge Intervals|merge-intervals|M
 Insert Interval|insert-interval|M
 Non-overlapping Intervals|non-overlapping-intervals|M
+Meeting Rooms|meeting-rooms|E
 Meeting Rooms II|meeting-rooms-ii|M`,
     misc: `Implement Trie (Prefix Tree)|implement-trie-prefix-tree|M
 Design Add and Search Words Data Structure|design-add-and-search-words-data-structure|M
@@ -164,15 +168,32 @@ Accounts Merge|accounts-merge|M
 Single Number|single-number|E
 Number of 1 Bits|number-of-1-bits|E
 Counting Bits|counting-bits|E
+Reverse Bits|reverse-bits|E
 Missing Number|missing-number|E
 Sum of Two Integers|sum-of-two-integers|M`
   };
+
+  // Problems in docs addendum "LeetCode Blind 75 + Patterns Tracker" (tools/leetcode_tracker.html).
+  const blind = ('two-sum contains-duplicate valid-anagram group-anagrams top-k-frequent-elements product-of-array-except-self encode-and-decode-strings longest-consecutive-sequence ' +
+    'valid-palindrome two-sum-ii-input-array-is-sorted 3sum container-with-most-water trapping-rain-water ' +
+    'best-time-to-buy-and-sell-stock longest-substring-without-repeating-characters longest-repeating-character-replacement permutation-in-string minimum-window-substring sliding-window-maximum ' +
+    'valid-parentheses min-stack daily-temperatures next-greater-element-i largest-rectangle-in-histogram ' +
+    'binary-search find-minimum-in-rotated-sorted-array search-in-rotated-sorted-array ' +
+    'reverse-linked-list merge-two-sorted-lists reorder-list remove-nth-node-from-end-of-list linked-list-cycle linked-list-cycle-ii merge-k-sorted-lists ' +
+    'invert-binary-tree maximum-depth-of-binary-tree same-tree subtree-of-another-tree lowest-common-ancestor-of-a-binary-search-tree binary-tree-level-order-traversal validate-binary-search-tree kth-smallest-element-in-a-bst construct-binary-tree-from-preorder-and-inorder-traversal binary-tree-maximum-path-sum serialize-and-deserialize-binary-tree ' +
+    'implement-trie-prefix-tree design-add-and-search-words-data-structure word-search-ii find-median-from-data-stream ' +
+    'combination-sum word-search palindrome-partitioning ' +
+    'number-of-islands clone-graph pacific-atlantic-water-flow course-schedule course-schedule-ii number-of-connected-components-in-an-undirected-graph graph-valid-tree ' +
+    'climbing-stairs house-robber house-robber-ii longest-palindromic-substring palindromic-substrings decode-ways coin-change maximum-product-subarray word-break longest-increasing-subsequence unique-paths longest-common-subsequence ' +
+    'insert-interval merge-intervals non-overlapping-intervals meeting-rooms meeting-rooms-ii ' +
+    'maximum-subarray jump-game number-of-1-bits counting-bits reverse-bits missing-number sum-of-two-integers ' +
+    'rotate-image spiral-matrix set-matrix-zeroes range-sum-query-immutable subarray-sum-equals-k').split(' ');
 
   const problems = [];
   Object.keys(raw).forEach(function (pat) {
     raw[pat].split('\n').forEach(function (line) {
       const parts = line.split('|');
-      problems.push({ id: parts[1], name: parts[0], pattern: pat, difficulty: parts[2], url: 'https://leetcode.com/problems/' + parts[1] + '/' });
+      problems.push({ id: parts[1], name: parts[0], pattern: pat, difficulty: parts[2], url: 'https://leetcode.com/problems/' + parts[1] + '/', blind: blind.indexOf(parts[1]) >= 0 });
     });
   });
 
